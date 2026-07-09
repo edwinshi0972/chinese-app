@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Flask / SQLAlchemy
+instance/
+*.db
+*.sqlite3
+
+# OS / editor
+.DS_Store
