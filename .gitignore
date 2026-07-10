@@ -11,3 +11,7 @@ instance/
 
 # OS / editor
 .DS_Store
+
+# Local-only project context (kept on disk for AI assistance, not published)
+CLAUDE.md
+plan.md
