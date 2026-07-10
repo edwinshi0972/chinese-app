@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Chinese Vocab Trainer</title>
+</head>
+<body>
+  <h1>Chinese Vocab Trainer</h1>
+
+  {# word_count and sample are passed in from the index() route. #}
+  <p>{{ word_count }} word{{ '' if word_count == 1 else 's' }} loaded.</p>
+
+  {% if sample %}
+  <table>
+    <thead>
+      <tr><th>Chinese</th><th>Pinyin</th><th>English</th><th>HSK</th></tr>
+    </thead>
+    <tbody>
+      {% for word in sample %}
+      <tr>
+        <td>{{ word.chinese }}</td>
+        <td>{{ word.pinyin }}</td>
+        <td>{{ word.english }}</td>
+        <td>{{ word.hsk_level }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No words yet — run the loader script (step 4) to populate the database.</p>
+  {% endif %}
+</body>
+</html>
