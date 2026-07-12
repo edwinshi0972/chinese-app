@@ -1,11 +1,7 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Chinese Vocab Trainer</title>
-</head>
-<body>
-  <h1>Chinese Vocab Trainer</h1>
+{% extends "base.html" %}
+
+{% block content %}
+  <h1>Home</h1>
 
   {# word_count and sample are passed in from the index() route. #}
   <p>{{ word_count }} word{{ '' if word_count == 1 else 's' }} loaded.</p>
@@ -27,7 +23,6 @@
     </tbody>
   </table>
   {% else %}
-  <p>No words yet — run the loader script (step 4) to populate the database.</p>
+  <p>No words yet — run the loader script to populate the database.</p>
   {% endif %}
-</body>
-</html>
+{% endblock %}

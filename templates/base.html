@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# Child pages override the title block; otherwise this default is used. #}
+  <title>{% block title %}Chinese Vocab Trainer{% endblock %}</title>
+</head>
+<body>
+  <header>
+    {# url_for() builds the URL from the route's function name, so links keep
+       working even if the URL path changes later. #}
+    <a href="{{ url_for('index') }}"><strong>Chinese Vocab Trainer</strong></a>
+  </header>
+
+  <main>
+    {# Each page fills in this block with its own content. #}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
