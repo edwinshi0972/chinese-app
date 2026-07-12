@@ -4,7 +4,7 @@ Creates the app, attaches the database, ensures the tables exist, and defines
 the routes. Run locally with `flask run`.
 """
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 
 from models import db, Word
 
@@ -32,3 +32,36 @@ def index():
     word_count = Word.query.count()
     sample = Word.query.order_by(Word.hsk_level, Word.id).limit(20).all()
     return render_template("index.html", word_count=word_count, sample=sample)
+
+
+# How many words to show per page in the browse view.
+WORDS_PER_PAGE = 50
+
+
+@app.route("/words")
+def words():
+    """Browse vocabulary, optionally filtered by HSK level, one page at a time.
+
+    Reads two query-string parameters:
+      ?level=<1-6>  optional HSK level filter (absent = all levels)
+      ?page=<n>     which page of results (defaults to 1)
+    """
+    # request.args holds the URL query string. type=int coerces and, if the
+    # value is missing or non-numeric, falls back to the default (None here).
+    level = request.args.get("level", type=int)
+    page = request.args.get("page", default=1, type=int)
+
+    query = Word.query
+    if level:
+        # Uses the hsk_level index we added in Phase 1.
+        query = query.filter_by(hsk_level=level)
+    query = query.order_by(Word.hsk_level, Word.pinyin)
+
+    # paginate() runs a windowed query (LIMIT/OFFSET) plus a count, and returns
+    # a Pagination object with .items and navigation helpers. error_out=False
+    # makes an out-of-range page return empty instead of a 404.
+    pagination = query.paginate(page=page, per_page=WORDS_PER_PAGE, error_out=False)
+
+    return render_template(
+        "words.html", pagination=pagination, words=pagination.items, level=level
+    )

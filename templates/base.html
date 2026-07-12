@@ -11,6 +11,9 @@
     {# url_for() builds the URL from the route's function name, so links keep
        working even if the URL path changes later. #}
     <a href="{{ url_for('index') }}"><strong>Chinese Vocab Trainer</strong></a>
+    <nav>
+      <a href="{{ url_for('words') }}">Browse</a>
+    </nav>
   </header>
 
   <main>

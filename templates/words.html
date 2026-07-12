@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Browse{% if level %} · HSK {{ level }}{% endif %} · Chinese Vocab Trainer{% endblock %}
+
+{% block content %}
+  <h1>Browse words</h1>
+
+  {# Level filter. "All" plus one tab per HSK level; the current one is marked
+     with aria-current so it can be styled/identified as active. #}
+  <nav class="levels">
+    <a href="{{ url_for('words') }}"
+       {% if not level %}aria-current="page"{% endif %}>All</a>
+    {% for n in range(1, 7) %}
+      <a href="{{ url_for('words', level=n) }}"
+         {% if level == n %}aria-current="page"{% endif %}>HSK {{ n }}</a>
+    {% endfor %}
+  </nav>
+
+  <p>{{ pagination.total }} word{{ '' if pagination.total == 1 else 's' }}
+     {% if level %}in HSK {{ level }}{% else %}total{% endif %}.</p>
+
+  {% if words %}
+  <table>
+    <thead>
+      <tr><th>Chinese</th><th>Pinyin</th><th>English</th><th>HSK</th></tr>
+    </thead>
+    <tbody>
+      {% for word in words %}
+      <tr>
+        <td>{{ word.chinese }}</td>
+        <td>{{ word.pinyin }}</td>
+        {# Truncate long definitions here; the full text lives on the detail
+           page (added in Step 4). #}
+        <td>{{ word.english | truncate(60, True) }}</td>
+        <td>{{ word.hsk_level }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {# Pagination controls. We pass `level` through so filtering survives paging;
+     url_for drops it automatically when it's None. #}
+  <nav class="pagination">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('words', level=level, page=pagination.prev_num) }}">&larr; Previous</a>
+    {% endif %}
+    <span>Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+      <a href="{{ url_for('words', level=level, page=pagination.next_num) }}">Next &rarr;</a>
+    {% endif %}
+  </nav>
+  {% else %}
+  <p>No words found.</p>
+  {% endif %}
+{% endblock %}
