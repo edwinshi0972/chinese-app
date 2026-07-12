@@ -27,7 +27,7 @@
     <tbody>
       {% for word in words %}
       <tr>
-        <td>{{ word.chinese }}</td>
+        <td><a href="{{ url_for('word_detail', word_id=word.id) }}">{{ word.chinese }}</a></td>
         <td>{{ word.pinyin }}</td>
         {# Truncate long definitions here; the full text lives on the detail
            page (added in Step 4). #}

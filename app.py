@@ -65,3 +65,16 @@ def words():
     return render_template(
         "words.html", pagination=pagination, words=pagination.items, level=level
     )
+
+
+@app.route("/words/<int:word_id>")
+def word_detail(word_id):
+    """Show one word in full, including its review status if it has one.
+
+    <int:word_id> is a URL converter: Flask only matches integer paths here and
+    passes the value in as word_id (so /words/abc won't match this route).
+    """
+    # get_or_404 fetches by primary key, or aborts with a 404 page if there's no
+    # such word — saves us writing the "if None: not found" check by hand.
+    word = db.get_or_404(Word, word_id)
+    return render_template("word_detail.html", word=word)

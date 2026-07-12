@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{{ word.chinese }} · Chinese Vocab Trainer{% endblock %}
+
+{% block content %}
+  {# Back link returns to the browse view for this word's level. #}
+  <p><a href="{{ url_for('words', level=word.hsk_level) }}">&larr; Back to HSK {{ word.hsk_level }}</a></p>
+
+  <h1 lang="zh">{{ word.chinese }}</h1>
+  <p><strong>Pinyin:</strong> {{ word.pinyin }}</p>
+  <p><strong>HSK level:</strong> {{ word.hsk_level }}</p>
+
+  <h2>Meaning</h2>
+  {# `english` stores all senses joined by "; ". The browse page truncates it;
+     here we split it back into one list item per sense — the reason the detail
+     page exists. #}
+  <ul>
+    {% for sense in word.english.split('; ') %}
+      <li>{{ sense }}</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Review status</h2>
+  {# word.review is the one-to-one Review, or None if never studied. #}
+  {% if word.review %}
+    <ul>
+      <li>Next review: {{ word.review.next_review_date }}</li>
+      <li>Times reviewed: {{ word.review.review_count }}</li>
+      <li>Interval: {{ word.review.interval_days }} day(s)</li>
+      <li>Ease factor: {{ word.review.ease_factor }}</li>
+      <li>Last reviewed: {{ word.review.last_reviewed or 'never' }}</li>
+    </ul>
+  {% else %}
+    <p>Not studied yet.</p>
+  {% endif %}
+{% endblock %}
