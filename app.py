@@ -4,9 +4,9 @@ Creates the app, attaches the database, ensures the tables exist, and defines
 the routes. Run locally with `flask run`.
 """
 
-from flask import Flask, render_template, request
+from flask import Flask, redirect, render_template, request, url_for
 
-from models import db, Word
+from models import db, Word, Review
 
 app = Flask(__name__)
 
@@ -78,3 +78,33 @@ def word_detail(word_id):
     # such word — saves us writing the "if None: not found" check by hand.
     word = db.get_or_404(Word, word_id)
     return render_template("word_detail.html", word=word)
+
+
+# The two routes below CHANGE data, so they only accept POST, never GET. A GET
+# should be safe to repeat (browsers prefetch and cache them); writes must not
+# ride on GET. After handling the write we redirect back to the detail page --
+# the Post/Redirect/Get pattern -- so refreshing the page doesn't resubmit.
+#
+# NOTE: these forms have no CSRF protection yet. That's a deliberate deferral
+# (no Flask-WTF dependency for now); we'll add CSRF tokens in the polish phase.
+
+
+@app.route("/words/<int:word_id>/study", methods=["POST"])
+def start_study(word_id):
+    """Start studying a word by creating its review record. Idempotent: if a
+    review already exists, do nothing (avoids violating the one-per-word rule)."""
+    word = db.get_or_404(Word, word_id)
+    if word.review is None:
+        db.session.add(Review(word=word))
+        db.session.commit()
+    return redirect(url_for("word_detail", word_id=word_id))
+
+
+@app.route("/words/<int:word_id>/reset", methods=["POST"])
+def reset_study(word_id):
+    """Remove a word from the study list by deleting its review record."""
+    word = db.get_or_404(Word, word_id)
+    if word.review is not None:
+        db.session.delete(word.review)
+        db.session.commit()
+    return redirect(url_for("word_detail", word_id=word_id))

@@ -30,7 +30,15 @@
       <li>Ease factor: {{ word.review.ease_factor }}</li>
       <li>Last reviewed: {{ word.review.last_reviewed or 'never' }}</li>
     </ul>
+    {# Writes go through POST forms, not links, so they can't be triggered by a
+       plain GET / prefetch. #}
+    <form method="post" action="{{ url_for('reset_study', word_id=word.id) }}">
+      <button type="submit">Remove from study list</button>
+    </form>
   {% else %}
     <p>Not studied yet.</p>
+    <form method="post" action="{{ url_for('start_study', word_id=word.id) }}">
+      <button type="submit">Start studying</button>
+    </form>
   {% endif %}
 {% endblock %}
