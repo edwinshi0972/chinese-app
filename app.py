@@ -4,15 +4,24 @@ Creates the app, attaches the database, ensures the tables exist, and defines
 the routes. Run locally with `flask run`.
 """
 
-from flask import Flask, redirect, render_template, request, url_for
+import os
+from datetime import date
 
+from flask import Flask, abort, redirect, render_template, request, url_for
+
+import srs
 from models import db, Word, Review
 
 app = Flask(__name__)
 
 # Where the SQLite file lives. A relative path is resolved inside Flask's
 # instance/ folder (which we gitignore), so the DB is treated as generated data.
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///words.db"
+# The URI is read from DATABASE_URL so tests can point at a throwaway in-memory
+# DB (set before import); flask-sqlalchemy binds the engine once at import, so
+# overriding config after the fact wouldn't take — the env var is the only seam.
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+    "DATABASE_URL", "sqlite:///words.db"
+)
 
 # Bind the (previously unattached) db from models.py to THIS app and its config.
 # This is the deferred-initialization pattern that avoids a circular import.
@@ -108,3 +117,56 @@ def reset_study(word_id):
         db.session.delete(word.review)
         db.session.commit()
     return redirect(url_for("word_detail", word_id=word_id))
+
+
+# --- Review session (Phase 4) ----------------------------------------------
+
+# SM-2 grades recall 0-5, but that scale is awkward to present. Instead the UI
+# shows four named buttons and we map each to a quality here, so the 0-5 detail
+# stays out of the template. The one hard constraint: "Again" must map below
+# srs.PASSING_QUALITY (3) so it counts as a lapse and resets the card.
+BUTTON_QUALITY = {
+    "again": 2,  # failed to recall -> lapse
+    "hard": 3,   # recalled, but with real effort
+    "good": 4,   # recalled correctly (the "normal pass")
+    "easy": 5,   # recalled instantly
+}
+
+
+@app.route("/review")
+def review():
+    """Serve the single most-overdue card that's due today or earlier.
+
+    A card is "due" when its next_review_date has arrived. We order by that
+    date so the most overdue card comes first and hand back just one — grading
+    it redirects here again, which naturally serves the next one.
+    """
+    today = date.today()
+    due_query = Review.query.filter(Review.next_review_date <= today)
+    # word_id is a stable tie-break so equal due-dates come out in a fixed order.
+    card = due_query.order_by(Review.next_review_date, Review.word_id).first()
+    due_count = due_query.count()
+    return render_template("review.html", card=card, due_count=due_count)
+
+
+@app.route("/review/<int:word_id>/grade", methods=["POST"])
+def grade(word_id):
+    """Grade the card for `word_id`, reschedule it, and move to the next card.
+
+    This is the one place the DB<->scheduler seam runs: load the row, hand its
+    state to the pure srs.schedule(), then write the result back. Post/Redirect/
+    Get (redirect to /review) means a refresh won't re-grade the same card.
+    """
+    # The form posts a rating NAME ("good"), not a raw 0-5. An unknown value is
+    # a malformed request, so reject it rather than guessing a quality.
+    quality = BUTTON_QUALITY.get(request.form.get("rating"))
+    if quality is None:
+        abort(400)
+
+    review_row = Review.query.filter_by(word_id=word_id).first_or_404()
+    today = date.today()
+    graded = srs.schedule(review_row.to_card_state(), quality, today)
+    review_row.apply(graded, today)
+    db.session.commit()
+
+    return redirect(url_for("review"))

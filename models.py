@@ -11,6 +11,8 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
+import srs  # pure module (no Flask/ORM imports), so this can't cause a cycle
+
 db = SQLAlchemy()
 
 
@@ -81,3 +83,35 @@ class Review(db.Model):
 
     def __repr__(self):
         return f"<Review word_id={self.word_id} next={self.next_review_date}>"
+
+    # --- Translation to/from srs.CardState (Phase 4) -----------------------
+    # These are the whole seam between the DB and the pure scheduler: they keep
+    # srs.py free of ORM knowledge and keep the column<->field mapping (the only
+    # rename is review_count <-> repetitions) in one place, next to the columns.
+
+    def to_card_state(self) -> srs.CardState:
+        """Read this row's SM-2 columns into a pure `CardState` for `srs`.
+
+        The only non-obvious mapping is `review_count` -> `repetitions` (the
+        SM-2 "n"). `last_reviewed` has no CardState counterpart — it's
+        bookkeeping, not a scheduling input — so it is not read here.
+        """
+        return srs.CardState(
+            repetitions = self.review_count,
+            ease_factor = self.ease_factor,
+            interval_days = self.interval_days,
+            next_review_date = self.next_review_date
+        )
+
+    def apply(self, state: srs.CardState, today: date) -> None:
+        """Write a graded `CardState` back onto this row, in place.
+
+        Copies the four SM-2 fields back (`repetitions` -> `review_count`) and
+        stamps `last_reviewed = today`. Mutates the row but does NOT commit —
+        the calling route owns the session/transaction.
+        """
+        self.ease_factor = state.ease_factor
+        self.interval_days = state.interval_days
+        self.next_review_date = state.next_review_date
+        self.review_count = state.repetitions
+        self.last_reviewed = today

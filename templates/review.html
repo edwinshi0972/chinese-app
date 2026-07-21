@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Review · Chinese Vocab Trainer{% endblock %}
+
+{% block content %}
+  <h1>Review</h1>
+
+  {% if card %}
+    <p>{{ due_count }} card{{ '' if due_count == 1 else 's' }} due.</p>
+
+    {# The prompt shows the hanzi only. You recall the meaning yourself, THEN
+       reveal the answer to grade how it went. #}
+    <section>
+      <h2 lang="zh">{{ card.word.chinese }}</h2>
+
+      {# <details> is a no-JS reveal: the answer and grade buttons stay hidden
+         until you open it, matching our "no JS framework" stack choice. #}
+      <details>
+        <summary>Show answer</summary>
+
+        <p><strong>Pinyin:</strong> {{ card.word.pinyin }}</p>
+        {# `english` joins all senses with "; " — split back into a list, like
+           the detail page does. #}
+        <ul>
+          {% for sense in card.word.english.split('; ') %}
+            <li>{{ sense }}</li>
+          {% endfor %}
+        </ul>
+
+        {# Each button posts a rating NAME (not a raw 0-5 quality); app.py's
+           BUTTON_QUALITY maps it. Grading redirects back here (Post/Redirect/
+           Get), which serves the next due card. #}
+        <form method="post" action="{{ url_for('grade', word_id=card.word.id) }}">
+          <button type="submit" name="rating" value="again">Again</button>
+          <button type="submit" name="rating" value="hard">Hard</button>
+          <button type="submit" name="rating" value="good">Good</button>
+          <button type="submit" name="rating" value="easy">Easy</button>
+        </form>
+      </details>
+    </section>
+  {% else %}
+    {# No row with next_review_date <= today. Either nothing is being studied
+       yet, or everything due has been cleared for now. #}
+    <p>You&rsquo;re all caught up &mdash; nothing due right now. 🎉</p>
+    <p><a href="{{ url_for('words') }}">Browse words</a> to add more to your study list.</p>
+  {% endif %}
+{% endblock %}
