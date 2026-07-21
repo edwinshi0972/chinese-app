@@ -9,6 +9,9 @@ instance/
 *.db
 *.sqlite3
 
+# Generated TTS audio clips (regenerated on demand from the words table)
+static/audio/
+
 # OS / editor
 .DS_Store
 

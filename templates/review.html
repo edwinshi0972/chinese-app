@@ -19,6 +19,9 @@
         <summary>Show answer</summary>
 
         <p><strong>Pinyin:</strong> {{ card.word.pinyin }}</p>
+        {# Audio lives inside the reveal so it can't give the answer away before
+           you've tried to recall it. preload="none" = no fetch until you play. #}
+        <audio controls preload="none" src="{{ url_for('word_audio', word_id=card.word.id) }}"></audio>
         {# `english` joins all senses with "; " — split back into a list, like
            the detail page does. #}
         <ul>

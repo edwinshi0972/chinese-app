@@ -8,6 +8,9 @@
 
   <h1 lang="zh">{{ word.chinese }}</h1>
   <p><strong>Pinyin:</strong> {{ word.pinyin }}</p>
+  {# Native <audio controls> gives a play button with no JS. The clip is
+     generated (and cached) the first time this src is fetched. #}
+  <audio controls preload="none" src="{{ url_for('word_audio', word_id=word.id) }}"></audio>
   <p><strong>HSK level:</strong> {{ word.hsk_level }}</p>
 
   <h2>Meaning</h2>

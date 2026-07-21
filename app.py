@@ -7,9 +7,10 @@ the routes. Run locally with `flask run`.
 import os
 from datetime import date
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 
 import srs
+import tts
 from models import db, Word, Review
 
 app = Flask(__name__)
@@ -87,6 +88,20 @@ def word_detail(word_id):
     # such word — saves us writing the "if None: not found" check by hand.
     word = db.get_or_404(Word, word_id)
     return render_template("word_detail.html", word=word)
+
+
+@app.route("/words/<int:word_id>/audio")
+def word_audio(word_id):
+    """Serve the pronunciation clip for a word, generating it on first request.
+
+    Lazy pipeline: tts.ensure_audio() synthesizes+caches the mp3 the first time
+    it's asked for, then serves straight off disk on every later hit. It's a GET
+    even though the first call writes a file, because that write is an idempotent
+    cache fill (same input -> same file), which a GET is allowed to do.
+    """
+    word = db.get_or_404(Word, word_id)
+    path = tts.ensure_audio(word)
+    return send_file(path, mimetype="audio/mpeg")
 
 
 # The two routes below CHANGE data, so they only accept POST, never GET. A GET
