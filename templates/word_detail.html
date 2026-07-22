@@ -23,6 +23,26 @@
     {% endfor %}
   </ul>
 
+  {# Similar words (Phase 6): the meaning-nearest neighbours, each linking to its
+     own page, plus a cached Claude explanation of the nuance between them.
+     `neighbours` is empty if this word has no embedding yet. #}
+  {% if neighbours %}
+    <h2>Similar words</h2>
+    <ul>
+      {% for n in neighbours %}
+        <li>
+          <a href="{{ url_for('word_detail', word_id=n.id) }}" lang="zh">{{ n.chinese }}</a>
+          ({{ n.pinyin }}) &mdash; {{ n.english }}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if word.nuance %}
+      <p>{{ word.nuance }}</p>
+    {% else %}
+      <p><em>Nuance explanation unavailable right now.</em></p>
+    {% endif %}
+  {% endif %}
+
   <h2>Review status</h2>
   {# word.review is the one-to-one Review, or None if never studied. #}
   {% if word.review %}

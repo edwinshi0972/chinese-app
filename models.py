@@ -8,7 +8,7 @@ import sqlite3
 from datetime import date
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 
 import srs  # pure module (no Flask/ORM imports), so this can't cause a cycle
@@ -44,6 +44,18 @@ class Word(db.Model):
     english = db.Column(db.String, nullable=False)
     # Indexed because browsing/filtering by HSK level is a core use case.
     hsk_level = db.Column(db.Integer, nullable=False, index=True)
+
+    # Meaning embedding as raw float32 bytes, or NULL until generate_embeddings.py
+    # has run. LargeBinary (not text) because a vector is compact binary, not a
+    # string; nullable so every pre-Phase-6 row stays valid with embedding=NULL,
+    # which is what keeps the migration painless. Serialized/read via similarity.py.
+    embedding = db.Column(db.LargeBinary, nullable=True)
+
+    # Cached RAG "nuance" paragraph (Phase 6), or NULL until the word is first
+    # viewed. Generated lazily on the detail page from this word + its nearest
+    # neighbours, then stored so we don't re-call Claude on every view (same
+    # lazy-cache idea as the TTS clips). Text because it's a short paragraph.
+    nuance = db.Column(db.Text, nullable=True)
 
     # One-to-one link to personal review progress. uselist=False makes
     # `word.review` a single Review (or None), not a list. A word has no review
@@ -115,3 +127,38 @@ class Review(db.Model):
         self.next_review_date = state.next_review_date
         self.review_count = state.repetitions
         self.last_reviewed = today
+
+
+# --- Schema migration (Phase 6) -------------------------------------------
+# Columns added to `words` after its original shape, as (name, SQLite type) pairs.
+# Both fields are internal constants — never user input — so interpolating them
+# into the DDL string below is safe.
+_ADDED_WORD_COLUMNS = [
+    ("embedding", "BLOB"),
+    ("nuance", "TEXT"),
+]
+
+
+def ensure_word_columns():
+    """Add any post-original `words` columns missing from a pre-existing DB.
+
+    SQLAlchemy's create_all() only ever CREATEs new tables — it never issues
+    ALTER TABLE — so columns added to the model *after* the DB was first built
+    won't appear on an existing words.db on their own. For a solo SQLite project,
+    this is the proportionate alternative to bringing in Alembic.
+
+    This is the one place we deliberately drop to raw SQL: schema DDL is outside
+    the ORM's job, consistent with the raw PRAGMA above. Idempotent — checking
+    table_info first means it's a no-op once the columns exist (and on a fresh DB
+    where create_all() already built them). Call inside an app context.
+    """
+    existing = {
+        row[1] for row in db.session.execute(text("PRAGMA table_info(words)")).fetchall()
+    }
+    added = False
+    for name, sqltype in _ADDED_WORD_COLUMNS:
+        if name not in existing:
+            db.session.execute(text(f"ALTER TABLE words ADD COLUMN {name} {sqltype}"))
+            added = True
+    if added:
+        db.session.commit()

@@ -7,11 +7,13 @@ the routes. Run locally with `flask run`.
 import os
 from datetime import date
 
+import numpy as np
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 
+import similarity
 import srs
 import tts
-from models import db, Word, Review
+from models import db, Word, Review, ensure_word_columns
 
 app = Flask(__name__)
 
@@ -33,6 +35,10 @@ db.init_app(app)
 # context so SQLAlchemy knows which app's database to build.
 with app.app_context():
     db.create_all()
+    # create_all() builds the Phase-6 columns on a fresh DB; this adds them to an
+    # existing one. Runs for every entry point — the web app and both batch
+    # scripts all import `app`, so all three get the columns from this one call.
+    ensure_word_columns()
 
 
 @app.route("/")
@@ -77,6 +83,81 @@ def words():
     )
 
 
+# How many meaning-similar neighbours to show on a word's detail page.
+SIMILAR_K = 5
+
+# The embedding matrix never changes after generate_embeddings.py runs, so we
+# build it once and keep it in memory rather than reloading ~5k vectors per
+# request: a (N, 384) float32 matrix, the parallel word-id list (row i -> id),
+# and the reverse id -> row lookup.
+_embedding_cache = None
+
+
+def get_embedding_cache():
+    """Return (matrix, word_ids, index_of), building and memoizing on first use.
+
+    Only words that actually have an embedding are included; ordering by id makes
+    row i correspond to word_ids[i].
+    """
+    global _embedding_cache
+    if _embedding_cache is None:
+        words = Word.query.filter(Word.embedding.isnot(None)).order_by(Word.id).all()
+        matrix = np.array([similarity.from_blob(w.embedding) for w in words], dtype="float32")
+        word_ids = [w.id for w in words]
+        index_of = {wid: i for i, wid in enumerate(word_ids)}
+        _embedding_cache = (matrix, word_ids, index_of)
+    return _embedding_cache
+
+
+def reset_embedding_cache():
+    """Drop the cached matrix so it rebuilds on next use.
+
+    Used by tests, whose seeded rows differ from one test to the next; the real
+    app never needs this because the embeddings are fixed after the batch script.
+    """
+    global _embedding_cache
+    _embedding_cache = None
+
+
+def similar_words(word):
+    """Return (neighbours, nuance) for `word`.
+
+    `neighbours` is up to SIMILAR_K meaning-nearest Word rows in ranked order;
+    `nuance` is a Claude-generated paragraph on the difference between them,
+    generated lazily on first view and cached on `word.nuance` so later views are
+    instant. Returns ([], None) if the word has no embedding. A Claude failure
+    (no API key, network down) degrades to the neighbour list with no explanation
+    and leaves `word.nuance` NULL so a later view can retry.
+    """
+    if word.embedding is None:
+        return [], None
+
+    matrix, word_ids, index_of = get_embedding_cache()
+    if word.id not in index_of:  # cache predates this word (not expected in prod)
+        return [], None
+
+    target_index = index_of[word.id]
+    top = similarity.cosine_top_k(
+        matrix[target_index], matrix, k=SIMILAR_K, exclude_index=target_index
+    )
+    # exclude_index masks the target's own score, but if there are fewer than
+    # SIMILAR_K other embedded words it can still slip in — drop it defensively.
+    neighbour_ids = [word_ids[i] for i, _score in top if word_ids[i] != word.id]
+
+    # One IN query, then re-sort to the ranking (SQL IN returns arbitrary order).
+    by_id = {w.id: w for w in Word.query.filter(Word.id.in_(neighbour_ids)).all()}
+    neighbours = [by_id[i] for i in neighbour_ids]
+
+    if word.nuance is None:
+        try:
+            word.nuance = similarity.explain_nuance(word, neighbours)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()  # leave nuance NULL; the page still lists neighbours
+
+    return neighbours, word.nuance
+
+
 @app.route("/words/<int:word_id>")
 def word_detail(word_id):
     """Show one word in full, including its review status if it has one.
@@ -87,7 +168,8 @@ def word_detail(word_id):
     # get_or_404 fetches by primary key, or aborts with a 404 page if there's no
     # such word — saves us writing the "if None: not found" check by hand.
     word = db.get_or_404(Word, word_id)
-    return render_template("word_detail.html", word=word)
+    neighbours, _nuance = similar_words(word)  # template reads word.nuance directly
+    return render_template("word_detail.html", word=word, neighbours=neighbours)
 
 
 @app.route("/words/<int:word_id>/audio")

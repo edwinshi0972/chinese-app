@@ -2,3 +2,11 @@ Flask>=3.0
 Flask-SQLAlchemy>=3.1
 # TTS: simplest free, no-key Chinese text-to-speech (one call -> an mp3).
 gTTS>=2.5
+# Similarity (Phase 6): NumPy holds embeddings as float32 vectors and does the
+# brute-force cosine scan (no vector DB needed at this scale).
+numpy>=1.26
+# Local multilingual embeddings — offline, free, no second API key. Pulls in
+# torch (~hundreds of MB), the deliberate cost of not calling a cloud embeddings API.
+sentence-transformers>=3.0
+# Claude SDK: the RAG call that explains the nuance between similar words.
+anthropic>=0.40
