@@ -9,6 +9,7 @@ from datetime import date
 
 import numpy as np
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask_wtf import CSRFProtect
 
 import similarity
 import srs
@@ -25,6 +26,18 @@ app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///words.db"
 )
+
+# Secret key that signs the session cookie and the CSRF tokens below. It must be
+# a real, stable secret in production (supplied via the SECRET_KEY env var, e.g.
+# a Fly secret); the dev fallback exists only so `flask run` works locally with
+# no setup. Changing it invalidates every existing session and outstanding token.
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-not-for-production")
+
+# App-wide CSRF protection. Flask-WTF requires each state-changing POST to carry
+# a token that we issued and signed with SECRET_KEY, which stops another site
+# from forging our study / reset / grade requests. Templates emit the token via
+# {{ csrf_token() }}; the route tests set WTF_CSRF_ENABLED=False to post without it.
+csrf = CSRFProtect(app)
 
 # Bind the (previously unattached) db from models.py to THIS app and its config.
 # This is the deferred-initialization pattern that avoids a circular import.
@@ -191,8 +204,8 @@ def word_audio(word_id):
 # ride on GET. After handling the write we redirect back to the detail page --
 # the Post/Redirect/Get pattern -- so refreshing the page doesn't resubmit.
 #
-# NOTE: these forms have no CSRF protection yet. That's a deliberate deferral
-# (no Flask-WTF dependency for now); we'll add CSRF tokens in the polish phase.
+# CSRF is enforced app-wide by the CSRFProtect(app) above: each form carries a
+# {{ csrf_token() }} hidden field, and a POST without a valid token is rejected.
 
 
 @app.route("/words/<int:word_id>/study", methods=["POST"])

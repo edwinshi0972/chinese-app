@@ -21,6 +21,9 @@ def client():
     create_all/drop_all around every test keeps them independent — no review
     from one test can leak into the next.
     """
+    # These tests post forms directly, without fetching a page to get a CSRF
+    # token first, so turn off Flask-WTF's app-wide CSRF check for the test app.
+    appmod.app.config["WTF_CSRF_ENABLED"] = False
     with appmod.app.app_context():
         db.create_all()
         yield appmod.app.test_client()

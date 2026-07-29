@@ -21,6 +21,10 @@ def client():
     The embedding matrix is memoized in app.py, so it must be reset around each
     test — otherwise one test's seeded vectors leak into the next.
     """
+    # Consistent with the other route tests: disable CSRF so the test client can
+    # post forms without first fetching a token (these tests are GET-only today,
+    # but this keeps the route-test setup uniform).
+    appmod.app.config["WTF_CSRF_ENABLED"] = False
     with appmod.app.app_context():
         db.create_all()
         appmod.reset_embedding_cache()

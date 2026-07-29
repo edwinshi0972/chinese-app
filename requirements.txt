@@ -1,5 +1,8 @@
 Flask>=3.0
 Flask-SQLAlchemy>=3.1
+# CSRF tokens for the state-changing POST forms (study / reset / grade). Pulls in
+# WTForms; we use only its CSRFProtect, not its form classes.
+Flask-WTF>=1.2
 # TTS: simplest free, no-key Chinese text-to-speech (one call -> an mp3).
 gTTS>=2.5
 # Similarity (Phase 6): NumPy holds embeddings as float32 vectors and does the
