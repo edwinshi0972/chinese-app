@@ -1,3 +1,7 @@
+# Runtime dependencies — what the deployed web app actually needs, and all that
+# goes into the Docker image. The heavy embedding model (sentence-transformers +
+# torch) is deliberately NOT here: the running app only reads precomputed vectors
+# from the DB and never loads the model. That lives in requirements-batch.txt.
 Flask>=3.0
 Flask-SQLAlchemy>=3.1
 # CSRF tokens for the state-changing POST forms (study / reset / grade). Pulls in
@@ -8,10 +12,9 @@ gTTS>=2.5
 # Similarity (Phase 6): NumPy holds embeddings as float32 vectors and does the
 # brute-force cosine scan (no vector DB needed at this scale).
 numpy>=1.26
-# Local multilingual embeddings — offline, free, no second API key. Pulls in
-# torch (~hundreds of MB), the deliberate cost of not calling a cloud embeddings API.
-sentence-transformers>=3.0
 # Claude SDK: the RAG call that explains the nuance between similar words.
 anthropic>=0.40
 # Renders the Markdown in Claude's nuance explanations to HTML for the detail page.
 Markdown>=3.5
+# Production WSGI server (used in the Docker image; `flask run` is dev-only).
+gunicorn>=21.0

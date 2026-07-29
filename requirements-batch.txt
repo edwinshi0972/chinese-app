@@ -1,0 +1,10 @@
+# Batch / setup-only dependencies — NOT needed by the running web app, so they
+# are kept out of requirements.txt and the Docker image.
+#
+# The deployed app only reads precomputed embeddings from words.db and never
+# loads the model, so sentence-transformers (which pulls in torch, hundreds of
+# MB) is used solely by generate_embeddings.py to create those vectors once.
+#
+# For local batch/setup work, install both files:
+#     pip install -r requirements.txt -r requirements-batch.txt
+sentence-transformers>=3.0

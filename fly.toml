@@ -1,0 +1,43 @@
+# Fly.io deployment config.
+#
+# One-time setup (see the deploy steps in chat / README):
+#   fly apps create <your-app-name>          # then set `app` below to match
+#   fly volumes create data --size 1 --region ord
+#   fly secrets set SECRET_KEY=... ANTHROPIC_API_KEY=...
+#   fly deploy
+#
+# `fly deploy` builds the Dockerfile image (baking in the current words.db) and
+# releases it. Deploy AFTER the nuance cache finishes warming so the baked DB —
+# which seeds the volume on first boot — already contains every explanation.
+
+app = "chinese-vocab-trainer"   # change to your unique Fly app name
+primary_region = "ord"          # Chicago; change to your nearest region
+
+[build]
+
+[env]
+  # The app reads DATABASE_URL at import. Four slashes = an absolute path on the
+  # mounted volume, so the SQLite file lives on durable storage, not the
+  # ephemeral container filesystem.
+  DATABASE_URL = "sqlite:////data/words.db"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Scale to zero when idle and wake on the next request — cheapest for a solo
+  # app (a cold start just re-imports the app; the embedding matrix rebuilds
+  # lazily from the DB on the first word-detail view).
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+# Persistent volume holding words.db (reviews + cached audio metadata survive
+# redeploys). Its region must match primary_region above.
+[[mounts]]
+  source = "data"
+  destination = "/data"
+
+[[vm]]
+  memory = "512mb"   # plenty: no torch at runtime, ~8 MB embedding matrix in RAM
+  cpu_kind = "shared"
+  cpus = 1

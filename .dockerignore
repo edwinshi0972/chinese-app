@@ -1,0 +1,39 @@
+# Keep the build context (and image) small: exclude everything the runtime app
+# doesn't need. The one thing we DO want from instance/ is the seed words.db.
+
+# Python / env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Tests and dev-only config
+tests/
+conftest.py
+requirements-dev.txt
+
+# Batch/setup-only code + deps (not run in the container)
+requirements-batch.txt
+generate_embeddings.py
+generate_explanations.py
+generate_audio.py
+load_hsk.py
+data/
+
+# Generated at runtime, not shipped
+static/audio/
+
+# Secrets (provided via `fly secrets`, never baked into the image)
+.env
+
+# VCS / editor / docs
+.git/
+.gitignore
+.vscode/
+.DS_Store
+*.md
+
+# Exclude the instance folder EXCEPT the seed database we bake in.
+instance/*
+!instance/words.db
