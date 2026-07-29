@@ -133,7 +133,7 @@ def _build_prompt(target, neighbours) -> str:
     objects with .chinese / .pinyin / .english (real Word rows at runtime; tiny
     fakes in tests), which is what keeps this module free of any ORM import.
     """
-    prompt = f"The target word is {target.chinese} ({target.pinyin}) : {target.english}. It's neighbours are: "
+    prompt = f"The target word is {target.chinese} ({target.pinyin}) : {target.english}. Its neighbours are: "
     for i in range(len(neighbours)):
         prompt += f"{neighbours[i].chinese} ({neighbours[i].pinyin}) : {neighbours[i].english}"
         if i != len(neighbours) - 1:
