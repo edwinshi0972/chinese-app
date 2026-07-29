@@ -120,8 +120,11 @@ EXPLAIN_MODEL = "claude-sonnet-5"
 # never varies request-to-request — the natural home for a system prompt.
 EXPLAIN_SYSTEM = (
     "You are a Chinese-language tutor. Given a target word and a few words with "
-    "similar meanings, explain in one short, practical paragraph how the target "
-    "differs from them, so a learner knows when to use each. Be concise."
+    "similar meanings, explain how the target differs from each so a learner knows "
+    "when to use which. Open with one sentence on the target word, then give one "
+    "short bullet point per neighbour. Format the answer in Markdown, but do not "
+    "include a title or heading — start directly with the sentence. Keep each point "
+    "practical and concise."
 )
 
 

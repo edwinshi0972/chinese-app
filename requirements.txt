@@ -13,3 +13,5 @@ numpy>=1.26
 sentence-transformers>=3.0
 # Claude SDK: the RAG call that explains the nuance between similar words.
 anthropic>=0.40
+# Renders the Markdown in Claude's nuance explanations to HTML for the detail page.
+Markdown>=3.5

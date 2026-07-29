@@ -12,6 +12,9 @@ instance/
 # Generated TTS audio clips (regenerated on demand from the words table)
 static/audio/
 
+# Secrets — the Anthropic API key for the nuance calls, kept out of git.
+.env
+
 # OS / editor
 .DS_Store
 

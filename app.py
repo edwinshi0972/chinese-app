@@ -7,9 +7,11 @@ the routes. Run locally with `flask run`.
 import os
 from datetime import date
 
+import markdown as markdown_lib
 import numpy as np
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from flask_wtf import CSRFProtect
+from markupsafe import Markup
 
 import similarity
 import srs
@@ -52,6 +54,20 @@ with app.app_context():
     # existing one. Runs for every entry point — the web app and both batch
     # scripts all import `app`, so all three get the columns from this one call.
     ensure_word_columns()
+
+
+@app.template_filter("markdown")
+def render_markdown(text):
+    """Render a Markdown string to safe HTML for templates.
+
+    Claude's nuance explanations come back as light Markdown (a lead sentence
+    plus one bullet per neighbour), so we convert to HTML here and wrap it in
+    Markup so Jinja doesn't escape it. The input is model-generated, never user
+    input, so treating it as trusted HTML is acceptable for this single-user app.
+    """
+    if not text:
+        return ""
+    return Markup(markdown_lib.markdown(text))
 
 
 @app.route("/")

@@ -37,7 +37,9 @@
       {% endfor %}
     </ul>
     {% if word.nuance %}
-      <p>{{ word.nuance }}</p>
+      {# nuance is light Markdown from Claude; the `markdown` filter (app.py)
+         renders it to HTML. A <div> because Markdown emits block elements. #}
+      <div class="nuance">{{ word.nuance | markdown }}</div>
     {% else %}
       <p><em>Nuance explanation unavailable right now.</em></p>
     {% endif %}
