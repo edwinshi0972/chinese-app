@@ -5,19 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Child pages override the title block; otherwise this default is used. #}
   <title>{% block title %}Chinese Vocab Trainer{% endblock %}</title>
+  {# Pico.css is vendored locally (static/css/), not loaded from a CDN, so the
+     app stays self-contained and works offline. custom.css layers the few
+     app-specific bits Pico can't infer from semantic HTML, and must load
+     AFTER Pico so its rules win. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pico.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
 </head>
 <body>
-  <header>
-    {# url_for() builds the URL from the route's function name, so links keep
-       working even if the URL path changes later. #}
-    <a href="{{ url_for('index') }}"><strong>Chinese Vocab Trainer</strong></a>
-    <nav>
-      <a href="{{ url_for('words') }}">Browse</a>
-      <a href="{{ url_for('review') }}">Review</a>
-    </nav>
-  </header>
+  {# Pico styles a <nav> of two <ul>s as a header bar: the first group is the
+     brand (left), the second is the links (right). .container centres it and
+     caps the width, matching <main> below. #}
+  <nav class="container">
+    <ul>
+      {# url_for() builds the URL from the route's function name, so links keep
+         working even if the URL path changes later. #}
+      <li><a href="{{ url_for('index') }}"><strong>Chinese Vocab Trainer</strong></a></li>
+    </ul>
+    <ul>
+      <li><a href="{{ url_for('words') }}">Browse</a></li>
+      <li><a href="{{ url_for('review') }}">Review</a></li>
+    </ul>
+  </nav>
 
-  <main>
+  <main class="container">
     {# Each page fills in this block with its own content. #}
     {% block content %}{% endblock %}
   </main>

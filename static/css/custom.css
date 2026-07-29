@@ -1,0 +1,74 @@
+/* App-specific styles layered on top of Pico.
+ *
+ * Kept deliberately small: Pico handles the base look of semantic HTML, so this
+ * file only covers the few things it can't infer — the HSK level tabs, the
+ * pagination row, the colour-coded review grade buttons, and larger hanzi.
+ * Everything here uses Pico's own CSS variables so it tracks light/dark mode. */
+
+/* Chinese characters are hard to read at body size — bump every element tagged
+   lang="zh" so hanzi is legible at a glance. */
+[lang="zh"] {
+  font-size: 1.35em;
+}
+
+/* Level filter (browse page): render the "All / HSK 1..6" links as a wrapping
+   row of pill tabs instead of Pico's default stacked nav links, with the
+   current level (aria-current) highlighted. */
+.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+}
+.levels a {
+  padding: 0.25rem 0.9rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  text-decoration: none;
+}
+.levels a[aria-current="page"] {
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+  border-color: var(--pico-primary-background);
+}
+
+/* Pagination: spread previous / page-count / next across one row. */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* Review card: centre the recall prompt and show the hanzi large, since it's
+   the one thing you focus on before revealing the answer. */
+.review-card {
+  text-align: center;
+}
+.review-card h2[lang="zh"] {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+}
+/* The reveal itself reads left-aligned like normal content. */
+.review-card details {
+  text-align: left;
+}
+
+/* Grade buttons: a row of four colour-coded buttons. The colours map to the
+   BUTTON_QUALITY scale in app.py (again = lapse ... easy = instant recall) so
+   difficulty reads at a glance. Targeted by each button's `value` so the
+   template needs no per-button classes. Colours are set through Pico's button
+   variables so borders/hover stay consistent with the rest of the UI. */
+.grades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.grades button {
+  flex: 1;
+  --pico-color: #fff;
+}
+.grades button[value="again"] { --pico-background-color: #c0392b; --pico-border-color: #c0392b; }
+.grades button[value="hard"]  { --pico-background-color: #e67e22; --pico-border-color: #e67e22; }
+.grades button[value="good"]  { --pico-background-color: #27ae60; --pico-border-color: #27ae60; }
+.grades button[value="easy"]  { --pico-background-color: #2980b9; --pico-border-color: #2980b9; }

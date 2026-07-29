@@ -56,7 +56,7 @@
     {# Writes go through POST forms, not links, so they can't be triggered by a
        plain GET / prefetch. #}
     <form method="post" action="{{ url_for('reset_study', word_id=word.id) }}">
-      <button type="submit">Remove from study list</button>
+      <button type="submit" class="secondary">Remove from study list</button>
     </form>
   {% else %}
     <p>Not studied yet.</p>

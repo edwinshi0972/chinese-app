@@ -10,7 +10,7 @@
 
     {# The prompt shows the hanzi only. You recall the meaning yourself, THEN
        reveal the answer to grade how it went. #}
-    <section>
+    <section class="review-card">
       <h2 lang="zh">{{ card.word.chinese }}</h2>
 
       {# <details> is a no-JS reveal: the answer and grade buttons stay hidden
@@ -33,7 +33,7 @@
         {# Each button posts a rating NAME (not a raw 0-5 quality); app.py's
            BUTTON_QUALITY maps it. Grading redirects back here (Post/Redirect/
            Get), which serves the next due card. #}
-        <form method="post" action="{{ url_for('grade', word_id=card.word.id) }}">
+        <form method="post" action="{{ url_for('grade', word_id=card.word.id) }}" class="grades">
           <button type="submit" name="rating" value="again">Again</button>
           <button type="submit" name="rating" value="hard">Hard</button>
           <button type="submit" name="rating" value="good">Good</button>
