@@ -148,22 +148,19 @@ def reset_embedding_cache():
     _embedding_cache = None
 
 
-def similar_words(word):
-    """Return (neighbours, nuance) for `word`.
+def neighbours_for(word):
+    """Return up to SIMILAR_K meaning-nearest Word rows for `word`, ranked.
 
-    `neighbours` is up to SIMILAR_K meaning-nearest Word rows in ranked order;
-    `nuance` is a Claude-generated paragraph on the difference between them,
-    generated lazily on first view and cached on `word.nuance` so later views are
-    instant. Returns ([], None) if the word has no embedding. A Claude failure
-    (no API key, network down) degrades to the neighbour list with no explanation
-    and leaves `word.nuance` NULL so a later view can retry.
+    The pure retrieval half of the "similar words" feature, factored out so the
+    detail route (`similar_words`) and the batch warm script build neighbours the
+    same way. Returns [] if the word has no embedding (or predates the cache).
     """
     if word.embedding is None:
-        return [], None
+        return []
 
     matrix, word_ids, index_of = get_embedding_cache()
     if word.id not in index_of:  # cache predates this word (not expected in prod)
-        return [], None
+        return []
 
     target_index = index_of[word.id]
     top = similarity.cosine_top_k(
@@ -175,7 +172,22 @@ def similar_words(word):
 
     # One IN query, then re-sort to the ranking (SQL IN returns arbitrary order).
     by_id = {w.id: w for w in Word.query.filter(Word.id.in_(neighbour_ids)).all()}
-    neighbours = [by_id[i] for i in neighbour_ids]
+    return [by_id[i] for i in neighbour_ids]
+
+
+def similar_words(word):
+    """Return (neighbours, nuance) for `word`.
+
+    `neighbours` is up to SIMILAR_K meaning-nearest Word rows in ranked order;
+    `nuance` is a Claude-generated paragraph on the difference between them,
+    generated lazily on first view and cached on `word.nuance` so later views are
+    instant. Returns ([], None) if the word has no embedding. A Claude failure
+    (no API key, network down) degrades to the neighbour list with no explanation
+    and leaves `word.nuance` NULL so a later view can retry.
+    """
+    neighbours = neighbours_for(word)
+    if not neighbours:
+        return [], None
 
     if word.nuance is None:
         try:

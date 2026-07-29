@@ -15,9 +15,7 @@ requirements-dev.txt
 
 # Batch/setup-only code + deps (not run in the container)
 requirements-batch.txt
-generate_embeddings.py
-generate_explanations.py
-generate_audio.py
+generate_*.py
 load_hsk.py
 data/
 
