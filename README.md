@@ -8,6 +8,8 @@ Solo learning project — the code favours clarity over cleverness, and the
 non-obvious design decisions are written down (here and in comments) so they can
 be explained later.
 
+![Browse page — filter by HSK level and add a whole level to the study list](docs/browse_page_ss.png)
+
 ## Setup
 
 ```bash
