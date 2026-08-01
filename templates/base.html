@@ -29,6 +29,10 @@
   </nav>
 
   <main class="container">
+    {# One-off notices set with flash() (e.g. "Added 150 words"). #}
+    {% for message in get_flashed_messages() %}
+      <p class="flash">{{ message }}</p>
+    {% endfor %}
     {# Each page fills in this block with its own content. #}
     {% block content %}{% endblock %}
   </main>

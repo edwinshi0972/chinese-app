@@ -32,6 +32,14 @@
   border-color: var(--pico-primary-background);
 }
 
+/* Flash notice (e.g. after bulk-adding a whole HSK level to the study list). */
+.flash {
+  padding: 0.6rem 1rem;
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+
 /* Pagination: spread previous / page-count / next across one row. */
 .pagination {
   display: flex;

@@ -19,6 +19,14 @@
   <p>{{ pagination.total }} word{{ '' if pagination.total == 1 else 's' }}
      {% if level %}in HSK {{ level }}{% else %}total{% endif %}.</p>
 
+  {% if level %}
+  {# Bulk-add: one review per not-yet-studied word in this level (POST + PRG). #}
+  <form method="post" action="{{ url_for('start_study_level', level=level) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Add all HSK {{ level }} words to study</button>
+  </form>
+  {% endif %}
+
   {% if words %}
   <table>
     <thead>

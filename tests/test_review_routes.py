@@ -102,3 +102,35 @@ def test_grade_rejects_unknown_rating(client):
 def test_grade_unknown_word_is_404(client):
     resp = client.post("/review/999999/grade", data={"rating": "good"})
     assert resp.status_code == 404
+
+
+def _plain_word(chinese, level):
+    """Create a Word with no review, and return it."""
+    word = Word(chinese=chinese, pinyin="p", english="e", hsk_level=level)
+    db.session.add(word)
+    db.session.commit()
+    return word
+
+
+def test_add_whole_level_creates_reviews_for_that_level_only(client):
+    _plain_word("一", level=1)
+    _plain_word("二", level=1)
+    _plain_word("三", level=2)  # different level -> must be left out
+
+    resp = client.post("/study/level/1")
+
+    assert resp.status_code == 302
+    assert Review.query.count() == 2
+    assert all(r.word.hsk_level == 1 for r in Review.query.all())
+
+
+def test_add_whole_level_skips_already_studied(client):
+    w1 = _plain_word("一", level=1)
+    _plain_word("二", level=1)
+    db.session.add(Review(word=w1))  # w1 is already being studied
+    db.session.commit()
+
+    client.post("/study/level/1")
+
+    # w1 not duplicated (one-per-word), w2 newly added -> 2 total, not 3.
+    assert Review.query.count() == 2

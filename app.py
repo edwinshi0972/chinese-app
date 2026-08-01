@@ -9,7 +9,7 @@ from datetime import date
 
 import markdown as markdown_lib
 import numpy as np
-from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, send_file, url_for
 from flask_wtf import CSRFProtect
 from markupsafe import Markup
 
@@ -255,6 +255,28 @@ def reset_study(word_id):
         db.session.delete(word.review)
         db.session.commit()
     return redirect(url_for("word_detail", word_id=word_id))
+
+
+@app.route("/study/level/<int:level>", methods=["POST"])
+def start_study_level(level):
+    """Add every not-yet-studied word in an HSK level to the study list at once.
+
+    The bulk version of start_study: create a Review for each word in `level`
+    that doesn't already have one. `~Word.review.has()` is a NOT EXISTS against
+    reviews, so words already being studied are skipped (and the one-per-word
+    uniqueness is never violated), which also makes clicking twice harmless.
+    """
+    words = Word.query.filter(Word.hsk_level == level, ~Word.review.has()).all()
+    for word in words:
+        db.session.add(Review(word=word))
+    db.session.commit()
+
+    if words:
+        flash(f"Added {len(words)} word{'' if len(words) == 1 else 's'} "
+              f"from HSK {level} to your study list.")
+    else:
+        flash(f"All HSK {level} words are already in your study list.")
+    return redirect(url_for("words", level=level))
 
 
 # --- Review session (Phase 4) ----------------------------------------------
