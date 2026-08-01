@@ -1,28 +1,14 @@
 {% extends "base.html" %}
 
 {% block content %}
-  <h1>Home</h1>
+  <hgroup>
+    <h1>Chinese Vocab Trainer</h1>
+    <p>Learn HSK vocabulary with spaced repetition.</p>
+  </hgroup>
 
-  {# word_count and sample are passed in from the index() route. #}
-  <p>{{ word_count }} word{{ '' if word_count == 1 else 's' }} loaded.</p>
-
-  {% if sample %}
-  <table>
-    <thead>
-      <tr><th>Chinese</th><th>Pinyin</th><th>English</th><th>HSK</th></tr>
-    </thead>
-    <tbody>
-      {% for word in sample %}
-      <tr>
-        <td>{{ word.chinese }}</td>
-        <td>{{ word.pinyin }}</td>
-        <td>{{ word.english }}</td>
-        <td>{{ word.hsk_level }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p>No words yet — run the loader script to populate the database.</p>
-  {% endif %}
+  {# The two main flows. role="button" makes Pico style these links as buttons. #}
+  <p>
+    <a href="{{ url_for('review') }}" role="button">Start reviewing</a>
+    <a href="{{ url_for('words') }}" role="button" class="secondary">Browse words</a>
+  </p>
 {% endblock %}

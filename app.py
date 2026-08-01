@@ -73,11 +73,8 @@ def render_markdown(text):
 
 @app.route("/")
 def index():
-    """Home page: prove the wiring works by showing the current word count
-    and a small sample from the database."""
-    word_count = Word.query.count()
-    sample = Word.query.order_by(Word.hsk_level, Word.id).limit(20).all()
-    return render_template("index.html", word_count=word_count, sample=sample)
+    """Home page: a simple landing that points into the two main flows."""
+    return render_template("index.html")
 
 
 # How many words to show per page in the browse view.
