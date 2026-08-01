@@ -134,3 +134,43 @@ def test_add_whole_level_skips_already_studied(client):
 
     # w1 not duplicated (one-per-word), w2 newly added -> 2 total, not 3.
     assert Review.query.count() == 2
+
+
+def _new_word_card(chinese, due=TODAY):
+    """A bulk-added-style card: a Review never reviewed yet (introduced_on None)."""
+    word = Word(chinese=chinese, pinyin="p", english="e", hsk_level=1)
+    db.session.add(word)
+    db.session.commit()
+    db.session.add(Review(word=word, next_review_date=due))
+    db.session.commit()
+    return word
+
+
+def test_new_cards_are_capped_per_day(client):
+    # More brand-new cards than the daily cap, all ready today.
+    for i in range(appmod.NEW_CARDS_PER_DAY + 5):
+        _new_word_card(f"新{i}")
+    body = client.get("/review").get_data(as_text=True)
+    assert f"{appmod.NEW_CARDS_PER_DAY} cards due" in body  # capped, not +5
+
+
+def test_due_reviews_are_not_capped(client):
+    # Cards reviewed before (introduced long ago) that are due again should all
+    # count, even beyond the new-card cap.
+    n = appmod.NEW_CARDS_PER_DAY + 5
+    for i in range(n):
+        w = _new_word_card(f"复{i}")
+        Review.query.filter_by(word_id=w.id).first().introduced_on = TODAY - timedelta(days=10)
+    db.session.commit()
+    body = client.get("/review").get_data(as_text=True)
+    assert f"{n} cards due" in body
+
+
+def test_introducing_new_cards_shrinks_the_daily_budget(client):
+    words = [_new_word_card(f"n{i}") for i in range(appmod.NEW_CARDS_PER_DAY + 3)]
+    # Introduce (grade) two new cards today -> stamps introduced_on=today on them.
+    for w in words[:2]:
+        client.post(f"/review/{w.id}/grade", data={"rating": "good"})
+    body = client.get("/review").get_data(as_text=True)
+    # Budget is now cap-2; plenty of new cards remain, so exactly cap-2 show.
+    assert f"{appmod.NEW_CARDS_PER_DAY - 2} cards due" in body

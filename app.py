@@ -16,7 +16,7 @@ from markupsafe import Markup
 import similarity
 import srs
 import tts
-from models import db, Word, Review, ensure_word_columns
+from models import db, Word, Review, ensure_word_columns, ensure_review_columns
 
 app = Flask(__name__)
 
@@ -50,10 +50,11 @@ db.init_app(app)
 # context so SQLAlchemy knows which app's database to build.
 with app.app_context():
     db.create_all()
-    # create_all() builds the Phase-6 columns on a fresh DB; this adds them to an
+    # create_all() builds later-added columns on a fresh DB; these add them to an
     # existing one. Runs for every entry point — the web app and both batch
-    # scripts all import `app`, so all three get the columns from this one call.
+    # scripts all import `app`, so all get the columns from this one call.
     ensure_word_columns()
+    ensure_review_columns()
 
 
 @app.template_filter("markdown")
@@ -293,19 +294,46 @@ BUTTON_QUALITY = {
 }
 
 
+# How many brand-new (never-reviewed) cards to introduce per calendar day. Actual
+# reviews of already-seen cards are never capped — only new introductions are, so
+# bulk-adding a whole HSK level doesn't dump the entire level on you at once.
+NEW_CARDS_PER_DAY = 20
+
+
 @app.route("/review")
 def review():
-    """Serve the single most-overdue card that's due today or earlier.
+    """Serve the next card to review today, and the count of what's due.
 
-    A card is "due" when its next_review_date has arrived. We order by that
-    date so the most overdue card comes first and hand back just one — grading
-    it redirects here again, which naturally serves the next one.
+    Two kinds of card are due:
+      * Reviews — cards seen before (introduced_on set) whose next_review_date has
+        arrived. Never capped: the SM-2 scheduler decided these are due.
+      * New cards — never-reviewed cards (introduced_on NULL) that are ready
+        (next_review_date <= today, which is the default for a freshly added
+        word). Capped at NEW_CARDS_PER_DAY *introductions* per day.
+
+    Reviews are served first (clearing what's genuinely due), then new cards while
+    the daily budget lasts. Grading redirects back here, which serves the next
+    one; grading a new card stamps introduced_on=today, which shrinks the budget.
     """
     today = date.today()
-    due_query = Review.query.filter(Review.next_review_date <= today)
+
+    due_reviews = Review.query.filter(
+        Review.introduced_on.isnot(None), Review.next_review_date <= today
+    )
+    new_cards = Review.query.filter(
+        Review.introduced_on.is_(None), Review.next_review_date <= today
+    )
+
+    # Budget = the daily cap minus new cards already introduced today.
+    introduced_today = Review.query.filter(Review.introduced_on == today).count()
+    new_budget = max(0, NEW_CARDS_PER_DAY - introduced_today)
+
     # word_id is a stable tie-break so equal due-dates come out in a fixed order.
-    card = due_query.order_by(Review.next_review_date, Review.word_id).first()
-    due_count = due_query.count()
+    card = due_reviews.order_by(Review.next_review_date, Review.word_id).first()
+    if card is None and new_budget > 0:
+        card = new_cards.order_by(Review.word_id).first()
+
+    due_count = due_reviews.count() + min(new_budget, new_cards.count())
     return render_template("review.html", card=card, due_count=due_count)
 
 
