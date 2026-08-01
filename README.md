@@ -12,13 +12,15 @@ be explained later.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+# runtime deps + the batch-only embedding model (see Deploy for why they're split)
+pip install -r requirements.txt -r requirements-batch.txt
 
 python load_hsk.py            # load the HSK dataset into the words table
 python generate_embeddings.py # embed every word's meaning (downloads MiniLM once)
-# optional: python generate_audio.py  # pre-warm the audio cache
+# optional: python generate_audio.py               # pre-warm the audio cache
+# optional: python generate_explanations_batch.py  # pre-warm all nuance blurbs (Batch API)
 
-export ANTHROPIC_API_KEY=...  # needed only for the "similar words" nuance blurb
+export ANTHROPIC_API_KEY=...  # needed for the "similar words" nuance blurb
 flask run
 ```
 
@@ -32,6 +34,42 @@ Tests are fully offline: the SM-2 scheduler, TTS, and similarity math are pure
 and unit-tested directly, and the Claude call is exercised through an injected
 fake client (no network, no API key).
 
+## Deploy (Fly.io)
+
+Deployed at <https://hsk-vocab-trainer.fly.dev/>. Requires `flyctl` and a Fly
+account with billing (Fly has no free tier). From a logged-in shell
+(`fly auth login`):
+
+```bash
+fly apps create <your-app-name>        # then set `app` in fly.toml to match
+fly volumes create data --size 1 --region ord
+fly secrets set \
+  SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))") \
+  ANTHROPIC_API_KEY=sk-ant-...
+fly deploy
+```
+
+Redeploying after a code change is just `fly deploy`. The three non-obvious
+design decisions:
+
+**The runtime image excludes the embedding model.** At serve time the app only
+reads precomputed vectors from `words.db` and never loads MiniLM, so
+`sentence-transformers` (which pulls in torch, hundreds of MB) lives in
+`requirements-batch.txt`, not `requirements.txt`. Only the runtime file is
+installed into the image, so it builds to ~80 MB instead of hundreds.
+
+**The database is baked as a seed, then owned by a volume.** The image bakes the
+current `words.db`; the entrypoint copies it onto a persistent volume *only when
+the volume is empty* (first boot). After that the volume's copy is authoritative,
+so `reviews` (personal progress) survive every redeploy. Deploy *after* warming
+the nuance cache so the seeded DB already has every explanation.
+`DATABASE_URL=sqlite:////data/words.db` points the app at the volume.
+
+**Scale-to-zero.** The machine stops when idle and wakes on the next request
+(`fly.toml`), so a personal deployment costs roughly the price of the 1 GB
+volume. `SECRET_KEY` and `ANTHROPIC_API_KEY` are supplied via `fly secrets`,
+never baked into the image.
+
 ## Layout
 
 - `app.py` — Flask entry point and routes
@@ -39,7 +77,8 @@ fake client (no network, no API key).
 - `srs.py` — SM-2 algorithm, tested independently (no Flask/ORM imports)
 - `tts.py` — lazy TTS audio generation + on-disk cache
 - `similarity.py` — embeddings, cosine retrieval, and the RAG nuance call
-- `load_hsk.py` / `generate_embeddings.py` / `generate_audio.py` — one-off setup scripts
+- `load_hsk.py` / `generate_embeddings.py` / `generate_audio.py` / `generate_explanations_batch.py` — one-off setup scripts
+- `Dockerfile` / `docker-entrypoint.sh` / `fly.toml` — Fly.io deployment (see Deploy)
 
 ## Design notes
 
