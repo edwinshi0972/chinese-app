@@ -10,8 +10,8 @@
 # releases it. Deploy AFTER the nuance cache finishes warming so the baked DB —
 # which seeds the volume on first boot — already contains every explanation.
 
-app = "chinese-vocab-trainer"   # change to your unique Fly app name
-primary_region = "ord"          # Chicago; change to your nearest region
+app = "hsk-vocab-trainer"
+primary_region = "ord"          # Chicago
 
 [build]
 
