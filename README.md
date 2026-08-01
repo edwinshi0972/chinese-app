@@ -38,9 +38,8 @@ fake client (no network, no API key).
 
 ## Deploy (Fly.io)
 
-Deployed at <https://hsk-vocab-trainer.fly.dev/>. Requires `flyctl` and a Fly
-account with billing (Fly has no free tier). From a logged-in shell
-(`fly auth login`):
+Deployable to Fly.io. Requires `flyctl` and a Fly account with billing (Fly has
+no free tier). From a logged-in shell (`fly auth login`):
 
 ```bash
 fly apps create <your-app-name>        # then set `app` in fly.toml to match
