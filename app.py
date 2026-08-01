@@ -4,12 +4,13 @@ Creates the app, attaches the database, ensures the tables exist, and defines
 the routes. Run locally with `flask run`.
 """
 
+import hmac
 import os
 from datetime import date
 
 import markdown as markdown_lib
 import numpy as np
-from flask import Flask, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, url_for
 from flask_wtf import CSRFProtect
 from markupsafe import Markup
 
@@ -35,6 +36,11 @@ app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
 # no setup. Changing it invalidates every existing session and outstanding token.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-not-for-production")
 
+# Optional single shared password gating the whole site (see require_password
+# below). Read from the APP_PASSWORD env var (a Fly secret in production). When
+# unset — local dev and tests — the gate is disabled and the app is open.
+app.config["APP_PASSWORD"] = os.environ.get("APP_PASSWORD")
+
 # App-wide CSRF protection. Flask-WTF requires each state-changing POST to carry
 # a token that we issued and signed with SECRET_KEY, which stops another site
 # from forging our study / reset / grade requests. Templates emit the token via
@@ -55,6 +61,32 @@ with app.app_context():
     # scripts all import `app`, so all get the columns from this one call.
     ensure_word_columns()
     ensure_review_columns()
+
+
+@app.before_request
+def require_password():
+    """Gate the whole app behind one shared password via HTTP Basic Auth.
+
+    This is a single-user app (one global study list, no accounts), so when it's
+    deployed publicly a shared password is enough to keep strangers from touching
+    your data. If APP_PASSWORD is unset (local dev, tests) the gate is off and the
+    app is open. The username is ignored — only the password matters — and it's
+    compared in constant time so the check doesn't leak length/content via timing.
+    """
+    password = app.config.get("APP_PASSWORD")
+    if not password:
+        return  # gate disabled
+
+    auth = request.authorization
+    if auth and hmac.compare_digest(auth.password or "", password):
+        return  # correct password -> allow the request through
+
+    # No/!wrong credentials: challenge the browser, which pops the login dialog.
+    return Response(
+        "Authentication required.",
+        401,
+        {"WWW-Authenticate": 'Basic realm="Chinese Vocab Trainer"'},
+    )
 
 
 @app.template_filter("markdown")

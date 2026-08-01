@@ -46,7 +46,8 @@ fly apps create <your-app-name>        # then set `app` in fly.toml to match
 fly volumes create data --size 1 --region ord
 fly secrets set \
   SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))") \
-  ANTHROPIC_API_KEY=sk-ant-...
+  ANTHROPIC_API_KEY=sk-ant-... \
+  APP_PASSWORD=choose-a-password
 fly deploy
 ```
 
@@ -68,8 +69,14 @@ the nuance cache so the seeded DB already has every explanation.
 
 **Scale-to-zero.** The machine stops when idle and wakes on the next request
 (`fly.toml`), so a personal deployment costs roughly the price of the 1 GB
-volume. `SECRET_KEY` and `ANTHROPIC_API_KEY` are supplied via `fly secrets`,
-never baked into the image.
+volume. `SECRET_KEY`, `ANTHROPIC_API_KEY`, and `APP_PASSWORD` are supplied via
+`fly secrets`, never baked into the image.
+
+**One shared password.** The app is single-user — one global study list, no
+accounts — so publicly it sits behind a single password via HTTP Basic Auth. Set
+`APP_PASSWORD` (a Fly secret) and every request is challenged; leave it unset
+(local dev, tests) and the gate is off. Change it any time with
+`fly secrets set APP_PASSWORD=...`.
 
 ## Layout
 
