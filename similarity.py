@@ -77,7 +77,7 @@ def from_blob(blob: bytes) -> np.ndarray:
     """Read a words.embedding blob back into a 1-D float32 vector."""
     return np.frombuffer(blob, dtype="float32")
 
-def cosine_top_k(target_vec, matrix, k, exclude_index=None):
+def cosine_top_k(target_vec, matrix, k, exclude_index=None, matrix_is_normalized=False):
     """Return the `k` rows of `matrix` most cosine-similar to `target_vec`.
 
     `matrix` is (N, D) — one word vector per row — and `target_vec` is (D,).
@@ -88,11 +88,23 @@ def cosine_top_k(target_vec, matrix, k, exclude_index=None):
     from being its own nearest neighbour). We exclude by *masking its score*,
     never by removing the row — deleting a row would renumber every row after
     it and break the index -> word mapping this function promises.
+
+    `matrix_is_normalized`: set True when the caller has ALREADY L2-normalized
+    every row of `matrix`, so we can skip re-normalizing all N rows on every
+    call. The live app normalizes its fixed embedding matrix once, at cache-build
+    time, and passes True (see app.get_embedding_cache) — turning each query into
+    a single dot product. The unit tests pass raw vectors and leave it False, so
+    the normalization still happens here and their by-hand cosines hold.
     """
     # L2-normalize so cosine similarity is just a dot product. keepdims keeps the
     # per-row norms as a column (N, 1), so each row is divided by its own norm.
+    # The target is a single vector, so normalizing it here is always cheap; only
+    # the (N, D) matrix normalization is worth hoisting out via matrix_is_normalized.
     target_normalized = target_vec / np.linalg.norm(target_vec)
-    matrix_normalized = matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
+    if matrix_is_normalized:
+        matrix_normalized = matrix
+    else:
+        matrix_normalized = matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
 
     # One score per row: (N, D) @ (D,) -> (N,). Indices line up with `matrix`.
     scores = matrix_normalized @ target_normalized

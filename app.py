@@ -157,11 +157,21 @@ def get_embedding_cache():
 
     Only words that actually have an embedding are included; ordering by id makes
     row i correspond to word_ids[i].
+
+    The matrix is L2-normalized here, once. The embeddings are fixed after
+    generate_embeddings.py runs, so normalizing at build time lets every later
+    cosine_top_k query skip re-normalizing all ~5k rows and run as a single dot
+    product (it's called with matrix_is_normalized=True below).
     """
     global _embedding_cache
     if _embedding_cache is None:
         words = Word.query.filter(Word.embedding.isnot(None)).order_by(Word.id).all()
         matrix = np.array([similarity.from_blob(w.embedding) for w in words], dtype="float32")
+        # Guard the empty case: with no embedded words the array is 1-D (shape
+        # (0,)) and `axis=1` would raise. neighbours_for never scans an empty
+        # matrix (its index_of is empty), so leaving it un-normalized is safe.
+        if words:
+            matrix = matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
         word_ids = [w.id for w in words]
         index_of = {wid: i for i, wid in enumerate(word_ids)}
         _embedding_cache = (matrix, word_ids, index_of)
@@ -193,8 +203,11 @@ def neighbours_for(word):
         return []
 
     target_index = index_of[word.id]
+    # The cached matrix is already L2-normalized (see get_embedding_cache), so
+    # tell cosine_top_k to skip the per-query renormalization.
     top = similarity.cosine_top_k(
-        matrix[target_index], matrix, k=SIMILAR_K, exclude_index=target_index
+        matrix[target_index], matrix, k=SIMILAR_K, exclude_index=target_index,
+        matrix_is_normalized=True,
     )
     # exclude_index masks the target's own score, but if there are fewer than
     # SIMILAR_K other embedded words it can still slip in — drop it defensively.
