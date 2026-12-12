@@ -4,28 +4,18 @@
 without a circular dependency. `app.py` attaches it with `db.init_app(app)`.
 """
 
-import sqlite3
 from datetime import date
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event, text
-from sqlalchemy.engine import Engine
 
 import srs  # pure module (no Flask/ORM imports), so this can't cause a cycle
 
 db = SQLAlchemy()
 
-
-# SQLite does NOT enforce foreign keys unless told to, per-connection. This runs
-# `PRAGMA foreign_keys=ON` on every new SQLite connection so the database itself
-# rejects orphaned reviews (a review pointing at a missing word). The isinstance
-# guard means it only fires for SQLite, so other databases are unaffected.
-@event.listens_for(Engine, "connect")
-def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
-    if isinstance(dbapi_connection, sqlite3.Connection):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+# Schema changes are managed by Alembic (via Flask-Migrate) — see migrations/.
+# When you change a model here, run `flask db migrate -m "..."` to draft a
+# migration script, READ it, then `flask db upgrade` to apply it. Postgres always
+# enforces foreign keys, so the old SQLite `PRAGMA foreign_keys=ON` hook is gone.
 
 
 class Word(db.Model):
@@ -135,64 +125,3 @@ class Review(db.Model):
         self.last_reviewed = today
         if self.introduced_on is None:  # first review -> when this card was introduced
             self.introduced_on = today
-
-
-# --- Schema migration -----------------------------------------------------
-# Columns added to a table after its original shape, as (name, SQLite type) pairs.
-# All names/types are internal constants — never user input — so interpolating
-# them into the DDL strings below is safe.
-_ADDED_WORD_COLUMNS = [
-    ("embedding", "BLOB"),   # Phase 6: meaning embedding
-    ("nuance", "TEXT"),      # Phase 6: cached RAG explanation
-]
-_ADDED_REVIEW_COLUMNS = [
-    ("introduced_on", "DATE"),  # date a card was first reviewed (new-card pacing)
-]
-
-
-def _ensure_columns(table, columns):
-    """Add any of `columns` (name, SQLite type) missing from an existing table.
-
-    SQLAlchemy's create_all() only ever CREATEs new tables — it never issues
-    ALTER TABLE — so columns added to a model *after* the DB was first built won't
-    appear on an existing DB on their own. For a solo SQLite project, this is the
-    proportionate alternative to bringing in Alembic.
-
-    This is the one place we deliberately drop to raw SQL: schema DDL is outside
-    the ORM's job, consistent with the raw PRAGMA above. Idempotent — checking
-    table_info first means it's a no-op once the columns exist (and on a fresh DB
-    where create_all() already built them). Call inside an app context.
-    """
-    existing = {
-        row[1] for row in db.session.execute(text(f"PRAGMA table_info({table})")).fetchall()
-    }
-    added = False
-    for name, sqltype in columns:
-        if name not in existing:
-            db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sqltype}"))
-            added = True
-    if added:
-        db.session.commit()
-    return added
-
-
-def ensure_word_columns():
-    """Add any post-original `words` columns missing from a pre-existing DB."""
-    _ensure_columns("words", _ADDED_WORD_COLUMNS)
-
-
-def ensure_review_columns():
-    """Add any post-original `reviews` columns missing from a pre-existing DB.
-
-    When introduced_on is first added, backfill it for cards already reviewed
-    before the column existed: a card that's been reviewed isn't "new", so we set
-    its introduced_on to its last_reviewed date. That keeps the new-card cap from
-    re-introducing previously-studied cards. Only runs once (when the column is
-    actually added); cards never reviewed keep introduced_on NULL, staying new.
-    """
-    if _ensure_columns("reviews", _ADDED_REVIEW_COLUMNS):
-        db.session.execute(text(
-            "UPDATE reviews SET introduced_on = last_reviewed "
-            "WHERE introduced_on IS NULL AND last_reviewed IS NOT NULL"
-        ))
-        db.session.commit()

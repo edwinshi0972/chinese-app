@@ -4,6 +4,15 @@
 # from the DB and never loads the model. That lives in requirements-batch.txt.
 Flask>=3.0
 Flask-SQLAlchemy>=3.1
+# Postgres driver. SQLAlchemy generates the SQL, but it needs a driver to actually
+# talk to the Postgres server over the network (SQLite needed none: Python's
+# built-in sqlite3 module reads the file directly). [binary] ships a prebuilt
+# libpq, so there's nothing to compile. Selected by the "postgresql+psycopg://" URL.
+psycopg[binary]>=3.2
+# Schema migrations: Flask-Migrate is a thin wrapper that runs Alembic against our
+# app's `db` (`flask db migrate/upgrade`). Replaces create_all() + the hand-rolled
+# ALTER TABLE helper, which could only add columns and couldn't change constraints.
+Flask-Migrate>=4.0
 # CSRF tokens for the state-changing POST forms (study / reset / grade). Pulls in
 # WTForms; we use only its CSRFProtect, not its form classes.
 Flask-WTF>=1.2

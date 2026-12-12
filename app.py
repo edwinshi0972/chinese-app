@@ -17,17 +17,20 @@ from markupsafe import Markup
 import similarity
 import srs
 import tts
-from models import db, Word, Review, ensure_word_columns, ensure_review_columns
+from flask_migrate import Migrate
+
+from models import db, Word, Review
 
 app = Flask(__name__)
 
-# Where the SQLite file lives. A relative path is resolved inside Flask's
-# instance/ folder (which we gitignore), so the DB is treated as generated data.
-# The URI is read from DATABASE_URL so tests can point at a throwaway in-memory
-# DB (set before import); flask-sqlalchemy binds the engine once at import, so
-# overriding config after the fact wouldn't take — the env var is the only seam.
+# Which database to connect to. The default is the local Postgres server's
+# `chinese_app` database ("postgresql+psycopg" = Postgres dialect, psycopg
+# driver; no user/password because Homebrew's Postgres trusts local connections
+# from your own Mac user). Production and tests override it via DATABASE_URL;
+# flask-sqlalchemy binds the engine once at import, so overriding config after
+# the fact wouldn't take — the env var is the only seam.
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
-    "DATABASE_URL", "sqlite:///words.db"
+    "DATABASE_URL", "postgresql+psycopg://localhost/chinese_app"
 )
 
 # Secret key that signs the session cookie and the CSRF tokens below. It must be
@@ -51,16 +54,11 @@ csrf = CSRFProtect(app)
 # This is the deferred-initialization pattern that avoids a circular import.
 db.init_app(app)
 
-# Turn the model definitions into real tables. create_all() only creates tables
-# that don't already exist, so it's safe on every startup. It needs an app
-# context so SQLAlchemy knows which app's database to build.
-with app.app_context():
-    db.create_all()
-    # create_all() builds later-added columns on a fresh DB; these add them to an
-    # existing one. Runs for every entry point — the web app and both batch
-    # scripts all import `app`, so all get the columns from this one call.
-    ensure_word_columns()
-    ensure_review_columns()
+# Registers the `flask db ...` commands (Alembic). The app no longer creates
+# tables on startup: the schema comes only from the migration scripts in
+# migrations/versions/, applied with `flask db upgrade`. That way laptop and
+# production build their tables from the exact same, version-controlled steps.
+migrate = Migrate(app, db)
 
 
 @app.before_request
