@@ -25,6 +25,21 @@
     <ul>
       <li><a href="{{ url_for('words') }}">Browse</a></li>
       <li><a href="{{ url_for('review') }}">Review</a></li>
+      {# current_user comes from Flask-Login: the logged-in User, or an
+         "anonymous" stand-in whose is_authenticated is False. #}
+      {% if current_user.is_authenticated %}
+        <li>{{ current_user.username }}</li>
+        <li>
+          {# Logout is a POST form (with CSRF token), not a link. See logout(). #}
+          <form method="post" action="{{ url_for('logout') }}" class="nav-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="secondary outline">Log out</button>
+          </form>
+        </li>
+      {% else %}
+        <li><a href="{{ url_for('login') }}">Log in</a></li>
+        <li><a href="{{ url_for('signup') }}">Sign up</a></li>
+      {% endif %}
     </ul>
   </nav>
 

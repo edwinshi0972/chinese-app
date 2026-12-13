@@ -13,6 +13,10 @@ psycopg[binary]>=3.2
 # app's `db` (`flask db migrate/upgrade`). Replaces create_all() + the hand-rolled
 # ALTER TABLE helper, which could only add columns and couldn't change constraints.
 Flask-Migrate>=4.0
+# Login sessions: remembers which user is logged in (via Flask's signed session
+# cookie) and provides current_user + @login_required. We still write the users
+# table, password hashing, and the signup/login logic ourselves.
+Flask-Login>=0.6
 # CSRF tokens for the state-changing POST forms (study / reset / grade). Pulls in
 # WTForms; we use only its CSRFProtect, not its form classes.
 Flask-WTF>=1.2

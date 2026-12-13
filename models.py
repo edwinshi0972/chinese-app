@@ -6,6 +6,7 @@ without a circular dependency. `app.py` attaches it with `db.init_app(app)`.
 
 from datetime import date, datetime, timezone
 
+from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -18,8 +19,13 @@ db = SQLAlchemy()
 # migration script, READ it, then `flask db upgrade` to apply it. Postgres always
 # enforces foreign keys, so the old SQLite `PRAGMA foreign_keys=ON` hook is gone.
 
-class User(db.Model):
-    """An account. Owns a set of reviews (that user's study progress)."""
+class User(UserMixin, db.Model):
+    """An account. Owns a set of reviews (that user's study progress).
+
+    UserMixin (Flask-Login) adds the few members Flask-Login expects on a user
+    object: get_id() (returns str(self.id), which is what gets stored in the
+    session cookie) and is_authenticated / is_active / is_anonymous.
+    """
 
     __tablename__ = "users"
 

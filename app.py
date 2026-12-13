@@ -4,13 +4,13 @@ Creates the app, attaches the database, ensures the tables exist, and defines
 the routes. Run locally with `flask run`.
 """
 
-import hmac
 import os
 from datetime import date
 
 import markdown as markdown_lib
 import numpy as np
-from flask import Flask, Response, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, send_file, url_for
+from flask_login import LoginManager, current_user, login_required, login_user, logout_user
 from flask_wtf import CSRFProtect
 from markupsafe import Markup
 
@@ -19,8 +19,8 @@ from flask_migrate import Migrate
 import similarity
 import srs
 import tts
-from cli import register_commands
-from models import db, Word, Review
+from cli import USERNAME_MAX_LEN, register_commands
+from models import db, Review, User, Word
 
 app = Flask(__name__)
 
@@ -39,11 +39,6 @@ app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
 # a Fly secret); the dev fallback exists only so `flask run` works locally with
 # no setup. Changing it invalidates every existing session and outstanding token.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-not-for-production")
-
-# Optional single shared password gating the whole site (see require_password
-# below). Read from the APP_PASSWORD env var (a Fly secret in production). When
-# unset — local dev and tests — the gate is disabled and the app is open.
-app.config["APP_PASSWORD"] = os.environ.get("APP_PASSWORD")
 
 # App-wide CSRF protection. Flask-WTF requires each state-changing POST to carry
 # a token that we issued and signed with SECRET_KEY, which stops another site
@@ -64,31 +59,23 @@ migrate = Migrate(app, db)
 # Adds `flask create-user`, `flask reset-password`, `flask claim-reviews` (cli.py).
 register_commands(app)
 
+# --- Login (Flask-Login) ----------------------------------------------------
+# How a login "sticks": after a correct password, login_user(user) stores the
+# user's id in Flask's session cookie, which is signed with SECRET_KEY so the
+# browser can't edit it into someone else's id. On every later request,
+# Flask-Login reads that id back and calls load_user() below to turn it into a
+# User, available everywhere as `current_user` (also inside templates).
+login_manager = LoginManager(app)
+# Where @login_required sends logged-out visitors (it adds ?next=<page they wanted>).
+login_manager.login_view = "login"
+login_manager.login_message = "Please log in to study."
 
-@app.before_request
-def require_password():
-    """Gate the whole app behind one shared password via HTTP Basic Auth.
 
-    This is a single-user app (one global study list, no accounts), so when it's
-    deployed publicly a shared password is enough to keep strangers from touching
-    your data. If APP_PASSWORD is unset (local dev, tests) the gate is off and the
-    app is open. The username is ignored — only the password matters — and it's
-    compared in constant time so the check doesn't leak length/content via timing.
-    """
-    password = app.config.get("APP_PASSWORD")
-    if not password:
-        return  # gate disabled
-
-    auth = request.authorization
-    if auth and hmac.compare_digest(auth.password or "", password):
-        return  # correct password -> allow the request through
-
-    # No/!wrong credentials: challenge the browser, which pops the login dialog.
-    return Response(
-        "Authentication required.",
-        401,
-        {"WWW-Authenticate": 'Basic realm="Chinese Vocab Trainer"'},
-    )
+@login_manager.user_loader
+def load_user(user_id):
+    """Turn the id stored in the session cookie back into a User (or None if
+    that user no longer exists, which logs the visitor out)."""
+    return db.session.get(User, int(user_id))
 
 
 @app.template_filter("markdown")
@@ -282,6 +269,7 @@ def word_audio(word_id):
 
 
 @app.route("/words/<int:word_id>/study", methods=["POST"])
+@login_required
 def start_study(word_id):
     """Start studying a word by creating its review record. Idempotent: if a
     review already exists, do nothing (avoids violating the one-per-word rule)."""
@@ -293,6 +281,7 @@ def start_study(word_id):
 
 
 @app.route("/words/<int:word_id>/reset", methods=["POST"])
+@login_required
 def reset_study(word_id):
     """Remove a word from the study list by deleting its review record."""
     word = db.get_or_404(Word, word_id)
@@ -303,6 +292,7 @@ def reset_study(word_id):
 
 
 @app.route("/study/level/<int:level>", methods=["POST"])
+@login_required
 def start_study_level(level):
     """Add every not-yet-studied word in an HSK level to the study list at once.
 
@@ -345,6 +335,7 @@ NEW_CARDS_PER_DAY = 20
 
 
 @app.route("/review")
+@login_required
 def review():
     """Serve the next card to review today, and the count of what's due.
 
@@ -382,6 +373,7 @@ def review():
 
 
 @app.route("/review/<int:word_id>/grade", methods=["POST"])
+@login_required
 def grade(word_id):
     """Grade the card for `word_id`, reschedule it, and move to the next card.
 
@@ -402,3 +394,112 @@ def grade(word_id):
     db.session.commit()
 
     return redirect(url_for("review"))
+
+
+# --- Accounts: signup / login / logout (Phase 8) ------------------------------
+# Each form page is one route handling two HTTP methods:
+#   GET  -> someone opened the page: show the empty form.
+#   POST -> someone submitted the form: read request.form, check it, then either
+#           redirect (success) or re-show the form with an error (failure).
+# Errors are shown with flash(...), which base.html already renders.
+
+MIN_PASSWORD_LEN = 8
+
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    """Create an account, then log the new user straight in."""
+    if request.method == "GET":
+        return render_template("signup.html")
+
+    # request.form holds the submitted fields, keyed by each <input>'s name="".
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+
+    # TODO (you). Syntax you'll need:
+    #
+    #   Reject bad input. Each check: flash a message, re-show the form, stop.
+    #   Passing username=username refills the username box so they don't retype it.
+    #       if not username:
+    #           flash("Pick a username.")
+    #           return render_template("signup.html", username=username)
+    #   Checks to write, in this style:
+    #     - username empty
+    #     - username longer than USERNAME_MAX_LEN (30); len(username) gives the length
+    #     - password shorter than MIN_PASSWORD_LEN (8)
+    #     - username already taken:
+    #           User.query.filter_by(username=username).first() is not None
+    #
+    #   All good -> create the user. Same three lines as `flask create-user` in cli.py:
+    #       user = User(username=username)
+    #       user.set_password(password)
+    #       db.session.add(user)
+    #       db.session.commit()
+    #
+    #   Log them in and send them somewhere useful:
+    #       login_user(user)
+    #       return redirect(url_for("index"))
+    
+    if not username:
+        flash("Pick a username.")
+        return render_template("signup.html", username=username)
+
+    if len(username) > USERNAME_MAX_LEN:
+        flash("Username too long. Pick another username.")
+        return render_template("signup.html", username=username)
+
+    if len(password) < MIN_PASSWORD_LEN:
+        flash(f"Password must be at least {MIN_PASSWORD_LEN} characters. Pick another password.")
+        return render_template("signup.html", username=username)
+
+    if User.query.filter_by(username=username).first() is not None:
+        flash("Username already taken. Pick another username.")
+        return render_template("signup.html", username=username)
+
+    # all checks passed, create user
+    user = User(username=username)
+    user.set_password(password)
+    db.session.add(user)
+    db.session.commit()
+
+    login_user(user)
+    return redirect(url_for("index"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Check a username + password and start a logged-in session."""
+    if request.method == "GET":
+        return render_template("login.html")
+
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+
+    # TODO (you):
+    #   1. Look up the user by username (same .filter_by(...).first() as above;
+    #      gives None if there's no such user).
+    #   2. If there's no user OR user.check_password(password) is False:
+    #          flash("Wrong username or password.")
+    #          return render_template("login.html", username=username)
+    #      Use ONE message for both cases. Saying "no such user" separately would
+    #      tell an attacker which usernames exist.
+    #   3. Otherwise: login_user(user), then redirect to url_for("review").
+    user = User.query.filter_by(username=username).first() 
+
+    if (user is None) or (not user.check_password(password)):
+        flash("Wrong username or password.")
+        return render_template("login.html", username=username)
+
+    login_user(user)
+    return redirect(url_for("review"))    
+
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    """End the session. POST (a button), not a plain link: a GET link could be
+    triggered by another site embedding it, logging you out without asking."""
+    # TODO (you): two lines. logout_user() clears the session, then redirect to
+    # url_for("index").
+    logout_user()
+    return redirect(url_for("index"))

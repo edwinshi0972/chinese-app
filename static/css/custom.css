@@ -80,3 +80,9 @@
 .grades button[value="hard"]  { --pico-background-color: #e67e22; --pico-border-color: #e67e22; }
 .grades button[value="good"]  { --pico-background-color: #27ae60; --pico-border-color: #27ae60; }
 .grades button[value="easy"]  { --pico-background-color: #2980b9; --pico-border-color: #2980b9; }
+
+/* The logout button lives inside the nav bar. Pico gives forms and buttons a
+   bottom margin and full padding meant for page content; shrink both so the
+   button lines up with the nav links. */
+.nav-form { margin: 0; }
+.nav-form button { margin: 0; padding: 0.25rem 0.75rem; }
