@@ -1,6 +1,6 @@
 """Route tests for the word-detail "similar words" feature (app.py).
 
-Like the review-route tests, these spin up Flask + an in-memory DB. The Claude
+Like the review-route tests, these spin up Flask + the Postgres test DB. The Claude
 call is never made for real: `similarity.explain_nuance` is monkeypatched, so
 these tests are fully offline and need no API key. The nearest-neighbour math
 runs for real on tiny hand-built embeddings.
@@ -15,23 +15,10 @@ from models import db, Word
 
 
 @pytest.fixture
-def client():
-    """A test client with fresh, empty tables and a cleared embedding cache.
-
-    The embedding matrix is memoized in app.py, so it must be reset around each
-    test — otherwise one test's seeded vectors leak into the next.
-    """
-    # Consistent with the other route tests: disable CSRF so the test client can
-    # post forms without first fetching a token (these tests are GET-only today,
-    # but this keeps the route-test setup uniform).
-    appmod.app.config["WTF_CSRF_ENABLED"] = False
-    with appmod.app.app_context():
-        db.create_all()
-        appmod.reset_embedding_cache()
-        yield appmod.app.test_client()
-        db.session.remove()
-        db.drop_all()
-        appmod.reset_embedding_cache()
+def client(anon_client):
+    """These pages are public, so a logged-out client is enough. Fresh tables and
+    a cleared embedding cache come from the shared `app_ctx` fixture (conftest.py)."""
+    return anon_client
 
 
 def _word(chinese, vec, **kwargs):
