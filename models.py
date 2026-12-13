@@ -4,9 +4,10 @@
 without a circular dependency. `app.py` attaches it with `db.init_app(app)`.
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from flask_sqlalchemy import SQLAlchemy
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import srs  # pure module (no Flask/ORM imports), so this can't cause a cycle
 
@@ -16,6 +17,40 @@ db = SQLAlchemy()
 # When you change a model here, run `flask db migrate -m "..."` to draft a
 # migration script, READ it, then `flask db upgrade` to apply it. Postgres always
 # enforces foreign keys, so the old SQLite `PRAGMA foreign_keys=ON` hook is gone.
+
+class User(db.Model):
+    """An account. Owns a set of reviews (that user's study progress)."""
+
+    __tablename__ = "users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    # unique=True -> Postgres rejects a second account with the same username.
+    # String(30) -> Postgres type varchar(30): it rejects anything longer.
+    username = db.Column(db.String(30), unique=True, nullable=False)
+    # Never the password itself. Only a one-way hash of it (see set_password).
+    password_hash = db.Column(db.String(255), nullable=False)
+    # timezone=True -> Postgres "timestamptz": stores an exact moment in time.
+    # lambda: the default is computed fresh on each insert, not once at import.
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # user.reviews -> a list of this user's Review rows (the other side is Review.user).
+    reviews = db.relationship("Review", back_populates="user")
+
+    def set_password(self, password):
+        """Hash `password` and store the hash. Werkzeug adds a random salt, so two
+        users with the same password still get different hashes."""
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        """True if `password` matches. It hashes the attempt the same way and compares."""
+        return check_password_hash(self.password_hash, password)
+
+    def __repr__(self):
+        return f"<User {self.username}>"
 
 
 class Word(db.Model):
@@ -60,18 +95,24 @@ class Review(db.Model):
     """Personal spaced-repetition progress for a single word.
 
     Kept in its own table (not merged into `words`) because it is per-user,
-    mutable state, whereas `words` is shared, read-only reference data. One row
-    per word for now — effectively one-to-one, since this is a single-user app.
-    A multi-user version would drop the uniqueness and add a user_id.
+    mutable state, whereas `words` is shared, read-only reference data.
     """
 
     __tablename__ = "reviews"
 
-    id = db.Column(db.Integer, primary_key=True)
-    # unique=True enforces the one-to-one: a word can't have two review rows.
-    word_id = db.Column(
-        db.Integer, db.ForeignKey("words.id"), unique=True, nullable=False
+    # One review per (user, word): each user has at most one progress row per
+    # word, but different users can each have their own row for the same word.
+    # Named explicitly so migrations can refer to it (same lesson as the FK).
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "word_id", name="uq_reviews_user_id_word_id"),
     )
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    word_id = db.Column(db.Integer, db.ForeignKey("words.id"), nullable=False)
+
+    # Who this progress belongs to. Required: every review has an owner.
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
 
     # SM-2 state. These defaults are just the starting point for a new card;
     # Phase 3's srs.py is what actually updates them after each review.
@@ -87,6 +128,7 @@ class Review(db.Model):
     introduced_on = db.Column(db.Date, nullable=True)
 
     word = db.relationship("Word", back_populates="review")
+    user = db.relationship("User", back_populates="reviews")
 
     def __repr__(self):
         return f"<Review word_id={self.word_id} next={self.next_review_date}>"

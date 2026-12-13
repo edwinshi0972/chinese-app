@@ -14,11 +14,12 @@ from flask import Flask, Response, abort, flash, redirect, render_template, requ
 from flask_wtf import CSRFProtect
 from markupsafe import Markup
 
+from flask_migrate import Migrate
+
 import similarity
 import srs
 import tts
-from flask_migrate import Migrate
-
+from cli import register_commands
 from models import db, Word, Review
 
 app = Flask(__name__)
@@ -59,6 +60,9 @@ db.init_app(app)
 # migrations/versions/, applied with `flask db upgrade`. That way laptop and
 # production build their tables from the exact same, version-controlled steps.
 migrate = Migrate(app, db)
+
+# Adds `flask create-user`, `flask reset-password`, `flask claim-reviews` (cli.py).
+register_commands(app)
 
 
 @app.before_request
