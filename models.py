@@ -88,10 +88,12 @@ class Word(db.Model):
     # lazy-cache idea as the TTS clips). Text because it's a short paragraph.
     nuance = db.Column(db.Text, nullable=True)
 
-    # One-to-one link to personal review progress. uselist=False makes
-    # `word.review` a single Review (or None), not a list. A word has no review
-    # until you first study it (created lazily in Phase 2's write actions).
-    review = db.relationship("Review", back_populates="word", uselist=False)
+    # Every user's review of this word: a list, since each user studying it has
+    # their own row. Routes almost never want *all* of them, only the current
+    # user's, so they query Review by (user_id, word_id) instead of reading this.
+    # It's kept for queries like "words this user isn't studying yet":
+    # ~Word.reviews.any(Review.user_id == ...).
+    reviews = db.relationship("Review", back_populates="word")
 
     def __repr__(self):
         return f"<Word {self.chinese}>"
@@ -133,7 +135,7 @@ class Review(db.Model):
     # cards were introduced on a given day and cap new introductions per day.
     introduced_on = db.Column(db.Date, nullable=True)
 
-    word = db.relationship("Word", back_populates="review")
+    word = db.relationship("Word", back_populates="reviews")
     user = db.relationship("User", back_populates="reviews")
 
     def __repr__(self):

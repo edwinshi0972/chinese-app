@@ -46,14 +46,15 @@
   {% endif %}
 
   <h2>Review status</h2>
-  {# word.review is the one-to-one Review, or None if never studied. #}
-  {% if word.review %}
+  {# `review` is the CURRENT user's Review of this word (passed in by the
+     word_detail route), or None if they aren't studying it or aren't logged in. #}
+  {% if review %}
     <ul>
-      <li>Next review: {{ word.review.next_review_date }}</li>
-      <li>Times reviewed: {{ word.review.review_count }}</li>
-      <li>Interval: {{ word.review.interval_days }} day(s)</li>
-      <li>Ease factor: {{ word.review.ease_factor }}</li>
-      <li>Last reviewed: {{ word.review.last_reviewed or 'never' }}</li>
+      <li>Next review: {{ review.next_review_date }}</li>
+      <li>Times reviewed: {{ review.review_count }}</li>
+      <li>Interval: {{ review.interval_days }} day(s)</li>
+      <li>Ease factor: {{ review.ease_factor }}</li>
+      <li>Last reviewed: {{ review.last_reviewed or 'never' }}</li>
     </ul>
     {# Writes go through POST forms, not links, so they can't be triggered by a
        plain GET / prefetch. #}

@@ -242,7 +242,8 @@ def word_detail(word_id):
     # such word — saves us writing the "if None: not found" check by hand.
     word = db.get_or_404(Word, word_id)
     neighbours, _nuance = similar_words(word)  # template reads word.nuance directly
-    return render_template("word_detail.html", word=word, neighbours=neighbours)
+    review = my_review(word.id) if current_user.is_authenticated else None
+    return render_template("word_detail.html", word=word, neighbours=neighbours, review=review)
 
 
 @app.route("/words/<int:word_id>/audio")
@@ -267,15 +268,18 @@ def word_audio(word_id):
 # CSRF is enforced app-wide by the CSRFProtect(app) above: each form carries a
 # {{ csrf_token() }} hidden field, and a POST without a valid token is rejected.
 
+def my_review(word_id):
+    """The current user's Review of this word, or None if they aren't studying it."""
+    return Review.query.filter_by(user_id=current_user.id, word_id=word_id).first()
+
 
 @app.route("/words/<int:word_id>/study", methods=["POST"])
 @login_required
 def start_study(word_id):
-    """Start studying a word by creating its review record. Idempotent: if a
-    review already exists, do nothing (avoids violating the one-per-word rule)."""
+    """Start studying a word by creating its review record."""
     word = db.get_or_404(Word, word_id)
-    if word.review is None:
-        db.session.add(Review(word=word))
+    if my_review(word.id) is None:
+        db.session.add(Review(word=word, user_id=current_user.id))
         db.session.commit()
     return redirect(url_for("word_detail", word_id=word_id))
 
@@ -284,9 +288,9 @@ def start_study(word_id):
 @login_required
 def reset_study(word_id):
     """Remove a word from the study list by deleting its review record."""
-    word = db.get_or_404(Word, word_id)
-    if word.review is not None:
-        db.session.delete(word.review)
+    review = my_review(word_id)
+    if review is not None:
+        db.session.delete(review)
         db.session.commit()
     return redirect(url_for("word_detail", word_id=word_id))
 
@@ -297,13 +301,15 @@ def start_study_level(level):
     """Add every not-yet-studied word in an HSK level to the study list at once.
 
     The bulk version of start_study: create a Review for each word in `level`
-    that doesn't already have one. `~Word.review.has()` is a NOT EXISTS against
-    reviews, so words already being studied are skipped (and the one-per-word
-    uniqueness is never violated), which also makes clicking twice harmless.
+    that doesn't already have one. Words this user is already studying are skipped 
+    (~Word.reviews.any(...) is a NOT EXISTS), so clicking twice is harmless.
     """
-    words = Word.query.filter(Word.hsk_level == level, ~Word.review.has()).all()
+    words = Word.query.filter(
+        Word.hsk_level == level,
+        ~Word.reviews.any(Review.user_id == current_user.id)
+    ).all()
     for word in words:
-        db.session.add(Review(word=word))
+        db.session.add(Review(word=word, user_id=current_user.id))
     db.session.commit()
 
     if words:
@@ -353,14 +359,22 @@ def review():
     today = date.today()
 
     due_reviews = Review.query.filter(
-        Review.introduced_on.isnot(None), Review.next_review_date <= today
+        Review.user_id == current_user.id,
+        Review.introduced_on.isnot(None), 
+        Review.next_review_date <= today,
     )
     new_cards = Review.query.filter(
-        Review.introduced_on.is_(None), Review.next_review_date <= today
+        Review.user_id == current_user.id,
+        Review.introduced_on.is_(None), 
+        Review.next_review_date <= today,
     )
 
     # Budget = the daily cap minus new cards already introduced today.
-    introduced_today = Review.query.filter(Review.introduced_on == today).count()
+    introduced_today = Review.query.filter(
+        Review.user_id == current_user.id,
+        Review.introduced_on == today,
+    ).count()
+
     new_budget = max(0, NEW_CARDS_PER_DAY - introduced_today)
 
     # word_id is a stable tie-break so equal due-dates come out in a fixed order.
@@ -387,7 +401,7 @@ def grade(word_id):
     if quality is None:
         abort(400)
 
-    review_row = Review.query.filter_by(word_id=word_id).first_or_404()
+    review_row = Review.query.filter_by(word_id=word_id, user_id=current_user.id).first_or_404()
     today = date.today()
     graded = srs.schedule(review_row.to_card_state(), quality, today)
     review_row.apply(graded, today)
