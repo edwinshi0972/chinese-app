@@ -30,9 +30,28 @@ app = Flask(__name__)
 # from your own Mac user). Production and tests override it via DATABASE_URL;
 # flask-sqlalchemy binds the engine once at import, so overriding config after
 # the fact wouldn't take — the env var is the only seam.
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
-    "DATABASE_URL", "postgresql+psycopg://localhost/chinese_app"
+def _sqlalchemy_url(url):
+    """Make a standard Postgres URL use the psycopg (v3) driver.
+
+    Hosts like Neon hand out `postgresql://...` (or the older `postgres://...`).
+    Given no driver name, SQLAlchemy assumes psycopg2, which we don't install;
+    "postgresql+psycopg://" names the driver we do have. Other URLs pass through.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+app.config["SQLALCHEMY_DATABASE_URI"] = _sqlalchemy_url(
+    os.environ.get("DATABASE_URL", "postgresql+psycopg://localhost/chinese_app")
 )
+# SQLAlchemy keeps a pool of open connections and reuses them. A remote server
+# can silently close an idle one (Neon suspends the whole database after ~5 idle
+# minutes), and reusing a dead connection fails the request. pool_pre_ping runs a
+# tiny "SELECT 1" check when a connection is taken from the pool and reconnects if
+# it's dead. That costs one extra round-trip per checkout, which is fine at this scale.
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
 
 # Secret key that signs the session cookie and the CSRF tokens below. It must be
 # a real, stable secret in production (supplied via the SECRET_KEY env var, e.g.

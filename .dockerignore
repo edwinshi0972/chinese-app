@@ -1,5 +1,5 @@
 # Keep the build context (and image) small: exclude everything the runtime app
-# doesn't need. The one thing we DO want from instance/ is the seed words.db.
+# doesn't need.
 
 # Python / env
 .venv/
@@ -17,6 +17,7 @@ requirements-dev.txt
 requirements-batch.txt
 generate_*.py
 load_hsk.py
+migrate_sqlite_to_postgres.py
 data/
 
 # Generated at runtime, not shipped
@@ -32,6 +33,5 @@ static/audio/
 .DS_Store
 *.md
 
-# Exclude the instance folder EXCEPT the seed database we bake in.
-instance/*
-!instance/words.db
+# The old local SQLite database: the app runs on Postgres now, nothing is baked in.
+instance/
