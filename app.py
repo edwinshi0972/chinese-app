@@ -1,7 +1,7 @@
 """Flask entry point for the Chinese vocab trainer.
 
-Creates the app, attaches the database, ensures the tables exist, and defines
-the routes. Run locally with `flask run`.
+Creates the app, attaches the database (tables come from the Alembic migrations,
+not from here), sets up login, and defines the routes. Run locally with `flask run`.
 """
 
 import os
